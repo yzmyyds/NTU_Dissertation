@@ -1,0 +1,317 @@
+\chapter{Background and Preliminaries}
+\begingroup
+\justifying
+\setlength{\parindent}{0pt}
+\setstretch{2}
+\setlength{\parskip}{0.5\baselineskip}
+\titlespacing{\chapter}{0pt}{0pt}{0pt}
+\titlespacing{\section}{0pt}{0pt}{0pt}
+
+\section{Embodied Intelligence and Vision-Language-Action Models}
+
+Embodied intelligence refers to intelligent behavior that emerges from the interaction of an agent's perception, internal processing, and physical actions within an environment. Unlike systems that operate only on static inputs, an embodied robot must repeatedly observe the consequences of its actions and adapt its subsequent behavior. Robotic manipulation is therefore naturally organized as a closed loop: the robot senses the scene and its own configuration, interprets the task, selects a control action, executes it through its actuators, and receives a new observation after the environment has changed. Errors in perception, task interpretation, contact estimation, or control can propagate through this loop, making manipulation a coupled perception-and-control problem rather than an isolated action-prediction task.
+
+\subsection{Task Formulation}
+
+A manipulation task can be represented as a Markov decision process (MDP)
+\begin{equation}
+    \mathcal{M} = \left(\mathcal{S}, \mathcal{A}, \mathcal{P}, \mathcal{R}, \gamma\right),
+    \label{eq:manipulation-mdp}
+\end{equation}
+where $\mathcal{S}$ is the state space, $\mathcal{A}$ is the action space, $\mathcal{P}(s_{t+1}\mid s_t,a_t)$ is the transition distribution, $\mathcal{R}(s_t,a_t)$ is the reward function, and $\gamma\in[0,1)$ is the discount factor. The physical state $s_t$ may include robot joint positions and velocities, end-effector pose, gripper state, and object configuration. In practical visuomotor learning, the policy generally does not receive this full state directly. Instead, it receives an observation such as
+\[
+    o_t = \left(I_t, q_t, \dot{q}_t, g_t\right),
+\]
+where $I_t$ denotes one or more camera images, $q_t$ and $\dot{q}_t$ denote joint positions and velocities, and $g_t$ denotes gripper state. A language instruction $\ell$ specifies the desired task, for example, which object to manipulate and where it should be placed. The control policy therefore maps task context and observations to an action, $\pi(a_t\mid o_t,\ell)$; when the observations do not make the physical state fully observable, this mapping is an observation-based approximation to a policy over the underlying MDP.
+
+The action representation depends on the robot and controller. A low-level policy may command joint positions, velocities, or torques, whereas a manipulation policy often commands a Cartesian end-effector pose or pose increment together with a gripper command. In the latter case, inverse kinematics or a lower-level controller converts the target into joint-level actuation. Policies that predict action chunks produce a sequence
+\[
+    A_t = \left(a_t,a_{t+1},\ldots,a_{t+H-1}\right)
+\]
+for a horizon of $H$ steps, rather than a single action. The robot may execute some or all of this chunk before requesting a new prediction. The distinction between action parameterization, chunk horizon, and execution frequency is important: these choices affect control latency and temporal consistency, but are not interchangeable with the task-level policy itself.
+
+\subsection{VLA Architecture}
+
+A vision-language-action model conditions robot actions on visual observations and a natural-language instruction. A generic architecture contains three functional stages. First, a visual encoder maps one or more images into visual features. Second, a language encoder represents the instruction as tokens or language features. Third, an action-generating module combines the task and observation representations and predicts robot actions. The robot's proprioceptive state can be encoded alongside visual features or supplied through a separate state pathway. Depending on the model, visual and language features may be fused using cross-attention or another multimodal mechanism; the action module may be an autoregressive token decoder, a diffusion or flow-based generator, or another policy head. Thus, the three-stage diagram in \ref{fig:vla-architecture} is a functional abstraction rather than a claim that all VLA systems share identical blocks or attention layouts.
+
+\begin{figure}[htbp]
+    \centering
+    \begin{tikzpicture}[
+        block/.style={draw, rounded corners, align=center, minimum height=1.05cm, text width=3.25cm, inner sep=5pt},
+        fusion/.style={draw, rounded corners, align=center, minimum height=1.05cm, text width=5.1cm, inner sep=5pt},
+        arrow/.style={->, thick}
+    ]
+        \node[block] (vision) at (-4.2,1.8) {Camera image(s)\\$I_t$};
+        \node[block] (language) at (0,1.8) {Language instruction\\$\ell$};
+        \node[block] (state) at (4.2,1.8) {Proprioception\\$q_t,\dot q_t,g_t$};
+
+        \node[block] (visionenc) at (-4.2,0.2) {Visual encoder};
+        \node[block] (languageenc) at (0,0.2) {Language encoder};
+        \node[block] (stateenc) at (4.2,0.2) {State encoder};
+
+        \node[fusion] (fuse) at (0,-1.45) {Multimodal fusion\\(e.g., cross-attention)};
+        \node[fusion] (action) at (0,-3.05) {Action-generating module\\(token decoder or generative action head)};
+        \node[block] (output) at (0,-4.65) {Robot action or action chunk};
+
+        \draw[arrow] (vision) -- (visionenc);
+        \draw[arrow] (language) -- (languageenc);
+        \draw[arrow] (state) -- (stateenc);
+        \draw[arrow] (visionenc.south) -- ++(0,-0.45) -| (fuse.west);
+        \draw[arrow] (languageenc.south) -- (fuse.north);
+        \draw[arrow] (stateenc.south) -- ++(0,-0.45) -| (fuse.east);
+        \draw[arrow] (fuse) -- (action);
+        \draw[arrow] (action) -- (output);
+    \end{tikzpicture}
+    \caption{Generic VLA policy architecture. The fusion and action-generation implementations differ across model families.}
+    \label{fig:vla-architecture}
+\end{figure}
+
+Representative VLA systems illustrate how the action representation and policy head have evolved. RT-2 casts robot actions as tokens and trains a vision-language model to produce them, connecting web-scale semantic representations with robot control \cite{brohan2023rt2}. OpenVLA provides an open-source model that also predicts discretized action tokens, making VLA adaptation and evaluation more accessible to the research community \cite{kim2024openvla}. In contrast, $\pi_0$ uses a flow-matching action expert to generate continuous action chunks conditioned on multimodal context \cite{black2024pi0}. $\pi_{0.5}$ extends this family toward stronger open-world generalization across environments and tasks \cite{black2025pi05}. \ref{tab:vla-models} summarizes these distinctions at a high level; the models differ in more than their output representation, so the table is not intended as a controlled performance ranking.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Representative VLA models and action representations}
+    \label{tab:vla-models}
+    \small
+    \setlength{\tabcolsep}{4pt}
+    \begin{tabular}{p{1.8cm}p{2.8cm}p{4.9cm}p{3.1cm}}
+        \hline
+        \textbf{Model} & \textbf{Action representation} & \textbf{Key characteristic} & \textbf{Relevance here} \\
+        \hline
+        RT-2 \cite{brohan2023rt2} &
+        Discretized action tokens &
+        Transfers vision-language pretraining to instruction-conditioned robot control. &
+        Early representative of token-based VLA control. \\
+        \hline
+        OpenVLA \cite{kim2024openvla} &
+        Discretized action tokens &
+        Open-source VLA trained on diverse robot demonstrations, with support for downstream adaptation. &
+        Open reference point for VLA architecture and fine-tuning. \\
+        \hline
+        $\pi_0$ \cite{black2024pi0} &
+        Continuous action chunks generated by flow matching &
+        Combines a pretrained vision-language model with a flow-based action expert for general robot control. &
+        Provides the flow-based policy family relevant to the frozen base considered in Chapter 4. \\
+        \hline
+        $\pi_{0.5}$ \cite{black2025pi05} &
+        Continuous flow-based action generation &
+        Extends the $\pi_0$ family toward open-world generalization across environments and tasks. &
+        Illustrates continued development of flow-based generalist policies. \\
+        \hline
+    \end{tabular}
+\end{table}
+
+\subsection{Flow-Matching Action Generation}
+
+Autoregressive action tokenization represents control as a sequence of discrete symbols, while diffusion- and flow-based policies model a continuous distribution over actions. In a flow-matching formulation, let $c_t$ denote the conditioning information, such as image, language, and robot state, and let $A$ denote a demonstrated action chunk. A simple interpolation couples a noise sample $x_0$ to a data action chunk $x_1=A$:
+\begin{equation}
+    x_{\tau} = (1-\tau)x_0 + \tau x_1,\qquad
+    \frac{\mathrm{d}x_{\tau}}{\mathrm{d}\tau}
+    = v_{\theta}(x_{\tau},\tau,c_t),\quad
+    x_0\sim\mathcal{N}(0,I),\quad \tau\in[0,1],
+    \label{eq:flow-matching-action}
+\end{equation}
+where $v_{\theta}$ is a learned vector field. At inference, numerical integration of the learned ordinary differential equation transforms an initial noise sample into an action chunk conditioned on $c_t$ \cite{black2024pi0}. Training over action chunks allows the model to represent temporal structure across multiple control steps and, when supported by the learned conditional distribution, alternative plausible action sequences. This can provide coherent chunk-level predictions without selecting each action independently. However, flow matching does not guarantee smooth or safe physical motion by itself: those properties depend on the training data, action parameterization, model, integration procedure, and downstream controller.
+
+The flow-based VLA family is directly relevant to this dissertation because its pretrained action generator is treated as a frozen nominal policy in the R3L framework described in Chapter 4. The present chapter establishes the policy and action-generation concepts needed to understand that design; the details of residual learning and the training algorithm are given later.
+
+\section{Behavioral Cloning and Residual Reinforcement Learning}
+
+\subsection{Behavioral Cloning}
+
+Behavioral cloning (BC) is a supervised imitation-learning approach that fits a policy to a dataset of expert demonstrations. Let
+\[
+    \mathcal{D} = \left\{(o_i,\ell_i,A_i)\right\}_{i=1}^{N}
+\]
+denote a dataset of $N$ examples, where $o_i$ is the robot observation, $\ell_i$ is an optional language instruction, and $A_i=(a_i,\ldots,a_{i+H-1})$ is an action chunk of horizon $H$. For a deterministic policy $\pi_\theta$, the standard squared-error objective is
+\begin{equation}
+    \mathcal{L}_{\mathrm{BC}}(\theta)
+    = \frac{1}{N}\sum_{i=1}^{N}
+      \left\|\pi_\theta(o_i,\ell_i)-A_i\right\|_2^2,
+    \label{eq:bc-loss}
+\end{equation}
+where the output and target are represented in the same action parameterization. For a stochastic policy, the corresponding supervised objective is commonly expressed as the negative log-likelihood of the demonstrated action under the policy. In either form, the training signal is provided directly by the demonstrations, so optimization does not require environment interaction or reward estimation. This makes BC comparatively straightforward and stable to train with fixed data, although its learned behavior remains tied to the coverage and quality of that data \cite{pomerleau1989alvinn,ross2011dagger}.
+
+\subsection{Structural Limitations of Behavioral Cloning}
+
+The first limitation is distribution shift. During training, the policy is optimized on observations visited by the demonstrator. At deployment, it acts on observations generated partly by its own earlier predictions. A small action error can move the robot to a state that is uncommon in the demonstration data; the next prediction is then made under a less familiar observation and may introduce a further error. Over a long horizon, this compounding effect can cause the policy's state distribution to diverge from that of the demonstrations. Interactive imitation-learning methods such as DAgger address this issue by collecting expert labels on states visited by the learner, but such labels require access to an expert during data collection \cite{ross2011dagger}.
+
+The second limitation is support dependence. A supervised policy is trained to reproduce actions represented in $\mathcal{D}$ and has no explicit objective to improve them according to task reward. In particular, ordinary BC does not provide a principled mechanism for discovering corrective actions in states or action regions poorly covered by demonstrations. A neural policy may still extrapolate outside the data, but that behavior is not guaranteed to be useful. This distinction is important in contact-rich manipulation: small differences in contact timing or object motion can lead to observations and recovery situations that are underrepresented in the demonstrations. Reinforcement learning (RL) offers a complementary objective by optimizing expected long-term return through interaction, although doing so introduces exploration, reward-design, and sample-efficiency challenges.
+
+\subsection{Reinforcement Learning and Soft Actor--Critic}
+
+In an MDP, RL seeks a policy that maximizes expected discounted return
+\[
+    J(\pi)=\mathbb{E}_{\pi,\mathcal{P}}\left[
+       \sum_{t=0}^{T-1}\gamma^t r_t
+    \right],
+\]
+where $r_t$ is the reward at time $t$ and $T$ is the episode horizon. Actor--critic methods combine an actor, which selects actions, with one or more critics, which estimate their expected return. The critic supplies a learning signal for improving the actor, while the actor's changing behavior determines which transitions are collected. This division is useful for continuous robot control, where direct value maximization over all possible actions is generally impractical.
+
+Soft Actor--Critic (SAC) is an off-policy, maximum-entropy actor--critic algorithm. In addition to maximizing task return, it rewards policy entropy, encouraging exploration while retaining high-reward behavior \cite{haarnoja2018sac}. Its twin critics $Q_{\psi_1}$ and $Q_{\psi_2}$ reduce positive value-estimation bias by using the smaller of their target estimates. With slowly updated target critics $Q_{\bar\psi_j}$, a typical soft Bellman target is
+\[
+    y_t = r_t+\gamma\left[
+       \min_{j\in\{1,2\}}Q_{\bar\psi_j}(s_{t+1},a_{t+1})
+       -\alpha\log\pi_\theta(a_{t+1}\mid s_{t+1})
+    \right],\qquad a_{t+1}\sim\pi_\theta(\cdot\mid s_{t+1}),
+\]
+where $\alpha$ controls the entropy--return trade-off. The critics are trained to regress toward this target, and the actor is updated to favor actions with high estimated value and sufficient entropy. SAC stores transitions in a replay buffer and updates the actor and critics using sampled mini-batches, allowing previously collected interaction data to be reused. Target networks are updated by a slow, or Polyak, average of the online parameters, for example $\bar\psi\leftarrow\tau\psi+(1-\tau)\bar\psi$ with a small $\tau\in(0,1)$, which stabilizes target values. \ref{fig:sac-training} summarizes this training loop.
+
+\begin{figure}[htbp]
+    \centering
+    \begin{tikzpicture}[
+        box/.style={draw, rounded corners, align=center, minimum height=0.9cm, text width=2.65cm, inner sep=4pt},
+        smallbox/.style={draw, rounded corners, align=center, minimum height=0.75cm, text width=2.25cm, inner sep=4pt},
+        arrow/.style={->, thick},
+        feedback/.style={->, thick, dashed},
+        update/.style={->, thick, dashed}
+    ]
+        \node[box] (actor) at (-5.1,0) {Actor $\pi_\theta$\\samples action};
+        \node[box] (env) at (-1.7,0) {Environment\\state, reward};
+        \node[box] (buffer) at (1.7,0) {Replay buffer\\stores transitions};
+        \node[box] (batch) at (5.1,0) {Mini-batch\\sampling};
+
+        \node[smallbox] (critics) at (3.4,-2.0) {Twin critics\\$Q_{\psi_1},Q_{\psi_2}$};
+        \node[smallbox] (target) at (-0.1,-2.0) {Target critics\\soft updates};
+
+        \draw[arrow] (actor) -- node[above,align=center]{action} (env);
+        \draw[arrow] (env) -- node[above,align=center]{transition} (buffer);
+        \draw[arrow] (buffer) -- node[above,align=center]{sample} (batch);
+        \draw[arrow] (batch.south) -- (critics.north);
+        \draw[arrow] (critics.south) -- ++(0,-0.65) -| node[pos=0.25,below]{policy and value updates} (actor.south);
+        \draw[update] (critics) -- node[below,align=center]{Polyak updates} (target);
+        \draw[update] (target.north) -- ++(0,0.45) -| node[pos=0.25,above]{bootstrap targets} (batch.north);
+        \draw[feedback] (env.north) -- ++(0,0.9) -| node[pos=0.25,above]{observation} (actor.north);
+    \end{tikzpicture}
+    \caption{Simplified SAC training loop. Actions are executed in the environment, resulting transitions are replayed, and twin critics guide actor updates; slowly updated target critics provide bootstrap values.}
+    \label{fig:sac-training}
+\end{figure}
+
+\subsection{Residual Reinforcement Learning}
+
+Residual RL adapts a nominal policy by learning an additive correction rather than replacing the policy outright. Let $\pi_{\mathrm{base}}$ denote the nominal policy, which may be a pretrained VLA, and let $\pi_\phi$ denote a learned residual policy. The combined action is
+\begin{equation}
+    a_t = a_t^{\mathrm{base}}+\Delta a_t,\qquad
+    a_t^{\mathrm{base}}=\pi_{\mathrm{base}}(o_t,\ell),\qquad
+    \Delta a_t=\pi_\phi(o_t,\ell),
+    \label{eq:residual-policy}
+\end{equation}
+where the two terms must use compatible action spaces and units. In practice, residual magnitude may be bounded, scaled, or gated to limit how far the combined controller departs from its nominal behavior. Prior residual-policy work uses this structure to combine a known controller with a learned policy, retaining useful baseline behavior while enabling task-specific corrections \cite{silver2018residual,johannink2019residual}.
+
+For VLA adaptation, the key advantage is that the large pretrained policy can remain fixed while learning is concentrated in a smaller residual component. This avoids back-propagating task-specific updates through the entire VLA and preserves the base policy as an explicit reference behavior. Compared with training a policy from scratch using RL, the residual learner can exploit the pretrained policy's task-relevant behavior and may therefore require less exploration to reach competent actions. These are design motivations rather than guarantees: a poor nominal policy, excessive residual authority, insufficient exploration, or inaccurate value estimates can still lead to failure. The specific R3L implementation, including its action interface, residual gate, and SAC training details, is presented in Chapter 4.
+
+\ref{fig:residual-paradigm} contrasts this structure with updating the nominal policy directly. The base policy generates a nominal action, the residual actor predicts a correction, and their combination is sent to the environment. The resulting observations and rewards provide feedback for residual learning; the nominal policy itself remains frozen.
+
+\begin{figure}[htbp]
+    \centering
+    \begin{tikzpicture}[
+        box/.style={draw, rounded corners, align=center, minimum height=0.9cm, text width=3.0cm, inner sep=5pt},
+        combine/.style={draw, circle, minimum size=0.85cm, inner sep=0pt},
+        arrow/.style={->, thick},
+        feedback/.style={->, thick, dashed}
+    ]
+        \node[box] (obs) at (-5.0,0) {Observation and task\\$o_t,\ell$};
+        \node[box] (base) at (-1.1,1.25) {Frozen VLA base\\$\pi_{\mathrm{base}}$};
+        \node[box] (residual) at (-1.1,-1.25) {Learned residual actor\\$\pi_\phi$};
+        \node[combine] (sum) at (2.1,0) {$+$};
+        \node[box] (action) at (5.0,0) {Combined action\\$a_t=a_t^{\mathrm{base}}+\Delta a_t$};
+        \node[box] (env) at (5.0,-2.1) {Robot and environment\\next observation, reward};
+
+        \draw[arrow] (obs.east) -- ++(0.65,0) |- (base.west);
+        \draw[arrow] (obs.east) -- ++(0.65,0) |- (residual.west);
+        \draw[arrow] (base.east) -- node[above,sloped]{nominal action} (sum.north west);
+        \draw[arrow] (residual.east) -- node[below,sloped]{correction} (sum.south west);
+        \draw[arrow] (sum.east) -- (action.west);
+        \draw[arrow] (action.south) -- (env.north);
+        \draw[feedback] (env.west) -- ++(-1.0,0) |- node[pos=0.25,left,align=center]{learning\\feedback} (residual.south);
+    \end{tikzpicture}
+    \caption{Residual RL with a frozen nominal VLA policy and a learned corrective actor. Only the residual component is adapted.}
+    \label{fig:residual-paradigm}
+\end{figure}
+
+\subsection{Adaptation Routes and Their Trade-offs}
+
+The adaptation routes differ in where learning is applied and what resources they require. Full-parameter fine-tuning updates the VLA weights directly and can represent broad changes, but typically requires storing gradients and optimizer state for a large model and risks altering useful pretrained behavior. Pure RL training without a pretrained nominal policy avoids relying on demonstrations at deployment, but must discover competent behavior through reward-driven exploration and can require substantial interaction, especially for sparse-reward manipulation. Residual RL keeps the nominal policy fixed and learns a lower-dimensional correction, reducing the trainable component and constraining changes to the action level. This can improve the practicality of adaptation when the base policy is already useful, but the residual cannot reliably compensate for a severely unsuitable base policy and may be limited by its allowed magnitude. These approaches are therefore complementary choices rather than a universal ranking; the appropriate route depends on the quality of the base policy, available compute, demonstration coverage, reward density, and interaction budget.
+
+\section{Human Intervention and Evaluation Metrics}
+
+\subsection{Human-in-the-Loop Learning}
+
+In human-in-the-loop (HIL) robot learning, a human supervisor shares control with an autonomous policy. The policy acts when its behavior is appropriate, while the supervisor can take over or correct the robot when the current action is unsafe, unproductive, or likely to cause task failure. The resulting intervention is useful both for immediate recovery and as information for subsequent policy learning. This arrangement differs from collecting a fixed demonstration dataset: the supervisor responds to states encountered by the learner, so corrective examples can cover states that the original demonstrations did not contain.
+
+HG-DAgger formalizes this interaction as supervised intervention and data aggregation. A human can intervene during a learner rollout, demonstrate a corrective action, and help recover from states in which the learner's behavior is inadequate; the resulting learner-visited states and expert labels are then added to the imitation dataset \cite{kelly2019hgdagger}. Querying the expert at every time step would be expensive, however. ThriftyDAgger therefore learns a switching policy to request human input selectively, using novelty (lack of a reliable reference behavior) and risk (low confidence of task completion) while respecting a desired intervention budget \cite{hoque2022thriftydagger}. Together, these methods illustrate the trade-off between timely corrective control, coverage of informative learner states, and human workload.
+
+\subsection{REMA Intervention and Learning Pipeline}
+
+The REMA real-robot experiments use a human-in-the-loop setup in which the operator can intervene through a 6D SpaceMouse while observing the robot through fixed and wrist-mounted cameras \cite{guo2026rema}. The intervention supplies corrective control during difficult exploration; the resulting robot experience is recorded as trajectories for online reinforcement learning. The paper describes an initial set of successful expert demonstrations used to construct a reference trajectory manifold, followed by online collection of successes and failures. Thus, human input is not treated only as a stand-alone action label: it supports exploration and recovery, while the collected trajectories and their outcomes contribute to the RL data stream.
+
+REMA's specific contribution is reward calibration on the replayed trajectory data. The method compares a collected trajectory with the reference manifold using a normalized spectral distance. A successful trajectory retains the environment's success reward; a failed trajectory classified as on-manifold retains zero reward; and an off-manifold failure receives a small negative penalty. The calibrated transitions are then used for value learning, so failures that resemble task-relevant behavior remain available as informative near-misses, whereas divergent failures contribute a suppressive signal. Online successes can also update the reference manifold. \ref{fig:rema-intervention-pipeline} gives a high-level view of this process. It is a summary of the REMA procedure, not a claim that the dissertation's R3L implementation uses this intervention or reward-calibration mechanism.
+
+\begin{figure}[htbp]
+    \centering
+    \begin{tikzpicture}[
+        box/.style={draw, rounded corners, align=center, minimum height=0.85cm, text width=3.0cm, inner sep=4pt},
+        arrow/.style={->, thick},
+        feedback/.style={->, thick, dashed}
+    ]
+        \node[box] (demos) at (-4.8,1.5) {Successful demonstrations\\and online successes};
+        \node[box] (manifold) at (0,1.5) {Reference trajectory\\manifold};
+        \node[box] (robot) at (-4.8,-0.5) {Policy executes\\with human oversight};
+        \node[box] (data) at (0,-0.5) {Log trajectory, outcome,\\and intervention};
+        \node[box] (calibrate) at (4.8,-0.5) {Calibrate reward by\\success and alignment};
+        \node[box] (replay) at (4.8,-2.5) {Replay buffer and\\RL value updates};
+
+        \draw[arrow] (demos) -- (manifold);
+        \draw[arrow] (robot) -- node[below,align=center]{collected experience} (data);
+        \draw[arrow] (data) -- (calibrate);
+        \draw[arrow] (manifold) -- (calibrate);
+        \draw[arrow] (calibrate) -- (replay);
+        \draw[feedback] (data.north) -- ++(0,0.5) -| node[pos=0.25,above]{online successes update reference} (manifold.south);
+        \draw[feedback] (replay.west) -- ++(-0.7,0) |- node[pos=0.25,left,align=center]{updated\\policy} (robot.south);
+    \end{tikzpicture}
+    \caption{High-level REMA intervention and learning pipeline. Human corrections enter the online experience stream; replayed trajectories receive reward calibration according to task outcome and alignment with the successful-trajectory reference.}
+    \label{fig:rema-intervention-pipeline}
+\end{figure}
+
+\subsection{Evaluation Metrics}
+
+The evaluation should report task performance and interaction cost together. Success rate measures the fraction of evaluation episodes that satisfy the task's terminal success condition. Human-intervention burden can be reported in two complementary ways: the mean number of discrete intervention events per episode, and the episode-level intervention ratio, namely the fraction of episodes containing at least one intervention. These denominators are not interchangeable. If an experiment instead measures the fraction of control steps or elapsed time under human control, that quantity should be named and reported separately. Sample efficiency measures the environment interactions or training steps required to reach a prespecified success-rate threshold $X\%$; the threshold and treatment of runs that do not reach it must be stated. Episode length is the number of environment steps from reset to success, failure, or the time limit, and should be summarized with a clear statement about whether it includes all episodes or only successful ones. \ref{tab:chapter2-metrics} defines the measures used to organize the later evaluation.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Evaluation metrics used in the dissertation}
+    \label{tab:chapter2-metrics}
+    \small
+    \setlength{\tabcolsep}{4pt}
+    \begin{tabular}{p{2.6cm}p{4.0cm}p{6.1cm}}
+        \hline
+        \textbf{Metric} & \textbf{Definition} & \textbf{Reporting convention} \\
+        \hline
+        Success rate &
+        Successful evaluation episodes divided by all evaluation episodes. &
+        Report the episode count and task-specific terminal success criterion. \\
+        \hline
+        Interventions per episode &
+        Number of discrete human takeovers or corrective interventions, averaged over episodes. &
+        Report the mean and, where available, variation across episodes or runs. \\
+        \hline
+        Intervention-episode ratio &
+        Episodes containing at least one intervention divided by all episodes. &
+        Report as a percentage; do not conflate with the count per episode or the fraction of time under human control. \\
+        \hline
+        Sample efficiency &
+        Environment steps or interactions required to first reach a prespecified success-rate threshold $X\%$. &
+        State $X$, evaluation frequency, and the rule for runs that do not reach the threshold within budget. \\
+        \hline
+        Episode length &
+        Environment steps from reset until success, failure, or the episode horizon. &
+        State whether the mean is over all episodes or successful episodes and report the horizon. \\
+        \hline
+    \end{tabular}
+\end{table}
+
+\subsection{Relation to Later Chapters}
+
+These definitions establish a consistent vocabulary for the experiments that follow. Chapter 5 uses success rate, training interactions or steps, and episode statistics to report simulation performance and learning efficiency; human-intervention metrics do not apply to those autonomous simulation evaluations unless explicitly stated. Chapter 6 reports the intervention and task-success outcomes from the author's separate FR3 experiments conducted for REMA. Where the source paper reports an aggregate intervention rate, it is identified as the REMA study's reported result and is not presented as an R3L measurement.
+
+\endgroup
