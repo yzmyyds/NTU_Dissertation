@@ -1,0 +1,27 @@
+\chapter*{Symbols}
+\addcontentsline{toc}{chapter}{Symbols}
+
+\noindent
+\begin{tabular}{p{3.5cm}p{9.5cm}}
+$s$ & State \\
+$o$ & Observation, including image and proprioceptive input \\
+$a_t$ & Action at time step $t$ \\
+$a_{\mathrm{base},t}$ & Nominal action produced by the frozen base policy at time step $t$ \\
+$A_{\mathrm{base}}$ & Nominal action chunk decoded by the base policy \\
+$\Delta a_t$ & Residual action produced by the residual actor at time step $t$ \\
+$w$ & Latent noise variable optimized by the RL noise actor \\
+$H$ & Action chunk horizon \\
+$\pi_{\mathrm{base}}$ & Frozen pretrained base policy \\
+$\pi_{\mathrm{res}}$ & Residual policy \\
+$\alpha_t$ & Dynamic authority coefficient (gate) \\
+$\epsilon_t$ & Safety bound for residual clipping \\
+$\theta$ & Parameters of the residual actor \\
+$\phi$ & Parameters of the critic network \\
+$Q(s,a)$ & Action-value function \\
+$r$ & Reward \\
+$\gamma$ & Discount factor \\
+$\tau$ & Soft target update coefficient \\
+$\alpha_{\mathrm{temp}}$ & SAC entropy temperature coefficient, distinct from $\alpha_t$ \\
+$\sigma_Q^2$ & Critic ensemble variance (design chapter/future work) \\
+$F_{\mathrm{actual}}, F_{\mathrm{pred}}$ & Actual and predicted contact force/torque (future work) \\
+\end{tabular}

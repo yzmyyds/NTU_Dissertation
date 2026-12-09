@@ -11,11 +11,52 @@
 This chapter reports the author's contribution to the Franka Research 3 (FR3) human-in-the-loop experiments conducted for REMA, which proposes reinforcement learning with explicit manifold alignment \cite{guo2026rema}. The author conducted these real-robot experiments as part of the REMA study. They are reported here as a distinct real-robot study and do not evaluate the R3L framework; R3L results in this dissertation are limited to simulation.
 
 \section{FR3 Robot Platform and Experimental Setup}
+
+The real-robot experiments were conducted on a Franka Research 3 (FR3) platform as part of the collaborative REMA study \cite{guo2026rema}. They concern human-in-the-loop robot learning rather than deployment of the residual-SAC policy studied in Chapter 5. The study also evaluated tasks on a Galaxea-A1 (A1) platform. Both platforms used side-fixed and wrist-mounted cameras and a 6D SpaceMouse for human intervention. The observation and action interfaces, control frequency, and computing platform require verification against the experimental records.
+
 \section{REMA Framework and Human-Intervention Protocol}
+
+REMA uses successful trajectories as a reference for assessing subsequent experience and calibrating the learning signal \cite{guo2026rema}. Its role is different from the action-space correction studied in R3L: REMA concerns how experience contributes to learning, whereas R3L adds a learned correction to a nominal action. Their potential combination is a future research direction, not a result of the present experiments.
+
+The human-in-the-loop setting allows a person to intervene during robot learning and provide corrective data. The exact takeover criteria and the denominator used for intervention rate require verification against the experimental protocol and are not inferred from the published percentages.
+
 \section{Tasks and Evaluation Protocol}
+
+The two FR3 tasks were Insert Pipe, a tight-tolerance insertion task, and Fold Towel, a deformable-object manipulation task. The A1 tasks were Place Toast and Place Teacup \cite{guo2026rema}. \ref{fig:rema-fr3-video} shows selected frames from the FR3 training videos. These examples illustrate the setup rather than independently establishing evaluation performance.
+
+\begin{figure}[htbp]
+    \centering
+    \begin{minipage}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]{assets/figures/rema_fr3_insert_pipe_video.png}\\
+        (a) Insert Pipe
+    \end{minipage}\hfill
+    \begin{minipage}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]{assets/figures/rema_fr3_fold_towel_video.png}\\
+        (b) Fold Towel
+    \end{minipage}
+    \caption{Selected frames from the REMA FR3 training videos \cite{guo2026rema}: (a) at 25~s in the 5$\times$ video and (b) at 55~s in the 8$\times$ video. The original overlays are retained; the manifold labels are visualisations. These selected training frames are not autonomous evaluation trials. Source: \href{https://github.com/wkguo/wkguo.github.io/tree/186ad24fa081acbaa0b9b5e237aba2c3a715947d/REMA/assets/videos}{REMA project videos}.}
+    \label{fig:rema-fr3-video}
+\end{figure}
+
+For scratch training, each FR3 task was reported across three independent training runs, with 20 autonomous trials per run. Each A1 task was reported from one training run, with 20 autonomous trials per policy. Success was judged manually \cite{guo2026rema}. The study reports autonomous success and human intervention as complementary outcomes; the precise intervention-rate calculation is not assumed here.
+
 \section{Intervention-Rate Experiments}
+
+The scratch-training comparison used HIL-SERL as the baseline. For each comparison, REMA and HIL-SERL used the same offline data and intervention equipment, with REMA applying manifold-based reward calibration to collected trajectories \cite{guo2026rema}. These were comparisons between methods, not measurements before and after calibration within a single run. The separate offline-to-online fine-tuning experiments used WSRL as the baseline and are not the comparison plotted below.
+
 \section{Results and Analysis}
 
-In the REMA study's real-robot evaluation, the reported intervention rate decreased from 60.8\% to 29.9\%, and autonomous success increased from 62.5\% to 80.6\% \cite{guo2026rema}. These results describe the REMA evaluation and should not be attributed to R3L.
+Under the same wall-clock training budget, the REMA paper reported an intervention rate of 60.8\% for HIL-SERL and 29.9\% for REMA, alongside autonomous success rates of 62.5\% and 80.6\%, respectively \cite{guo2026rema}. \ref{fig:rema-reported-results} redraws these reported summary values. The reported comparison covers the A1 and FR3 experiments; the summary values are not FR3-only results and should not be attributed to R3L.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.88\textwidth]{assets/figures/rema_reported_aggregate.pdf}
+    \caption{Reported real-world scratch-training comparison under the same wall-clock budget, redrawn from the summary values in \cite{guo2026rema}. The results span A1 and FR3 tasks; the source reports different run counts for the two platforms. No uncertainty intervals or task-specific estimates are inferred from these summary values.}
+    \label{fig:rema-reported-results}
+\end{figure}
+
+Reporting both quantities is important: a reduction in human assistance would be incomplete evidence if autonomous success simultaneously deteriorated. These aggregate values alone do not establish which individual component caused the difference, nor do they establish the performance of residual SAC on a physical robot. The present account reports a collaborative study; the author's contribution was conducting its real-robot experiments.
 
 \endgroup

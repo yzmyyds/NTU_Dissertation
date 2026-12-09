@@ -1,0 +1,16 @@
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+\begingroup
+\justifying
+\setlength{\parindent}{0pt}
+\setstretch{2}
+\setlength{\parskip}{0.5\baselineskip}
+
+Adapting pretrained vision-language-action (VLA) models to contact-rich manipulation remains challenging. This dissertation investigates residual reinforcement learning (RL) as a potential adaptation mechanism. It reproduces a DSRL-$\pi_0$ baseline with frozen $\pi_0$ on LIBERO and evaluates R3L, a soft actor-critic (SAC) residual policy, on RoboMimic can and transport. R3L uses a frozen image-based flow policy without a VLA; residual SAC with $\pi_0$ has not yet been evaluated. Separately, the dissertation reports the author's contribution to FR3 human-in-the-loop experiments in the collaborative REMA study \cite{guo2026rema}.
+
+The DSRL run summary records a success rate of 1.0 at logged step 500,000 and separately reports 493,319 environment steps. On can, the last recorded success rates are 0.9 for R3L and 0.95 for a DICE-RL-style residual-flow baseline; on transport, R3L records 0.8. These single-seed evaluations use different episode counts and do not establish a controlled ranking. Across REMA's real-robot experiments, the reported intervention rates are 60.8\% for HIL-SERL and 29.9\% for REMA, with autonomous success rates of 62.5\% and 80.6\%, respectively \cite{guo2026rema}. These results do not evaluate R3L on a real robot. Future work includes combining residual learning with frozen $\pi_0$ and validating reflective arbitration.
+
+\vspace{0.5\baselineskip}
+\noindent\textbf{Keywords:} vision-language-action models; residual reinforcement learning; behavior cloning; contact-rich manipulation; dynamics out-of-distribution; sim-to-real transfer
+
+\endgroup

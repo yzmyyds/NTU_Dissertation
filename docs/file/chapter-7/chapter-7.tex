@@ -9,10 +9,24 @@
 
 \section{Summary of the Dissertation}
 
+This dissertation investigated adaptation of pretrained manipulation policies through three distinct lines of work. First, a DSRL-$\pi_0$ baseline was reproduced on a LIBERO task with frozen $\pi_0$. Second, a bounded residual-SAC policy was studied in RoboMimic simulation over a frozen image-based flow policy, with a residual-flow baseline on can and a separate transport run. Third, the author's real-robot experimental contribution to the collaborative REMA study was reported as a separate human-in-the-loop evaluation \cite{guo2026rema}. These studies used different policies and settings and should not be read as a single end-to-end VLA-to-real-robot experiment.
+
 \section{Conclusions}
+
+The available single-seed simulation summaries show that the residual-SAC implementation can achieve nonzero task success with a frozen image-based nominal policy in the evaluated runs. The can success rates of 0.90 and 0.95 for residual SAC and the residual-flow baseline were measured with different episode counts and at different logged steps; they do not establish a statistically controlled ranking. The transport result shows that a separately trained configuration operated in a 14-dimensional action space, not that a learned policy transferred between tasks.
+
+The separate REMA study reports lower intervention and higher autonomous success under its reported conditions \cite{guo2026rema}. This provides evidence about that collaborative human-in-the-loop study, not about R3L on a real robot. Neither the RoboMimic runs nor the separate DSRL reproduction demonstrate residual SAC combined with a frozen VLA.
 
 \section{Limitations}
 
+The simulation runs use one recorded training seed per setting, finite and unequal evaluation counts, and no controlled component ablation. Further verification of evaluation initialization, checkpoint selection, and step counters is needed before making stronger comparisons. Recorded evaluation histories are available, but failure trajectories have not yet been established in the present account. The RoboMimic nominal policy is image based rather than a VLA, and the experiments do not establish cross-embodiment transfer or robustness to a controlled change in dynamics.
+
+The high-level reflective module has not been implemented or evaluated. The FR3 results are from collaborative REMA work; they do not evaluate residual SAC. Explicit world models and their computational costs were outside the present experiments.
+
 \section{Future Work}
+
+An immediate next step is to investigate a combined simulation setting with frozen $\pi_0$, DSRL steering, and a residual-SAC actor under clearly specified observation and action interfaces. This combination has not yet been evaluated. It would test the intended VLA adaptation setting directly rather than extrapolating from the non-VLA RoboMimic runs. Repeated seeds, matched evaluation counts and checkpoint-selection rules, and controlled contact-dynamics changes would provide stronger evidence of generalization.
+
+Further experiments could isolate the effects of gate activation, expert replay ratio, residual limit, and critic configuration. Any reflective arbitration mechanism, including fast contact-aware control and slower interruption or rollback, remains a design requiring implementation and evaluation. Real-robot deployment of the residual policy and its possible combination with REMA require separate safety and human-intervention protocols. Finally, explicit world models or 3D Gaussian Splatting dynamics and high-level agentic planning could be explored when their computational requirements and their interfaces to low-level control can be justified.
 
 \endgroup

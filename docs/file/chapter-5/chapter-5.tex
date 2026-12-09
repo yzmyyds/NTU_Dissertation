@@ -8,9 +8,82 @@
 \titlespacing{\section}{0pt}{0pt}{0pt}
 
 \section{Experimental Setup}
+
+The simulation study comprised a DSRL-$\pi_0$ reproduction on LIBERO and separate residual-policy experiments on the RoboMimic can and transport tasks. The LIBERO run used a frozen $\pi_0$ policy. The RoboMimic runs instead used frozen image-based flow policies without a VLA or language input; they were preliminary tests of residual adaptation, not evaluations of residual SAC on $\pi_0$. The latter combination remains future work.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Simulation tasks and recorded evaluation settings}
+    \label{tab:simulation-setup}
+    \small
+    \setstretch{1}
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.2}
+    \begin{tabular}{@{}p{0.20\textwidth}p{0.24\textwidth}p{0.18\textwidth}cc@{}}
+        \toprule
+        \textbf{Task} & \textbf{Frozen base} & \textbf{Action / chunk} & \textbf{Seed} & \textbf{Episodes} \\
+        \midrule
+        LIBERO DSRL & $\pi_0$ & Every 20 steps & 0 & 10 \\
+        Can & Image flow & 7-D / 4 steps & 42 & 20 / 120 \\
+        Transport & Image flow & 14-D / 8 steps & 42 & 20 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+The can configuration uses two $96\times96$ RGB views, represented as a six-channel image input, and nine low-dimensional state values. The transport configuration uses four such views, represented as 12 channels, and 18 state values. The respective action chunks contain four and eight actions. The can and transport policies load task-specific \texttt{state\_2400.pt} checkpoints, which are frozen during residual training. Both can methods use the same checkpoint path in their recorded configurations; the transport policy uses a separate task-specific checkpoint. The configurations contain no force/torque wrench observation.
+
+\ref{tab:simulation-setup} lists the recorded episode counts. Can and transport are RoboMimic tasks; for can, the two counts correspond to residual SAC and the DICE-RL-style baseline respectively. These experiments use one recorded training seed per setting, do not evaluate cross-embodiment transfer, and do not include component ablations. The precise episode initialization and full success criteria require confirmation from the evaluation implementation; consequently the reported values are identified by their logged success-rate metric rather than by an assumed common protocol.
+
 \section{DSRL Reproduction and Baselines}
+
+The separate DSRL-$\pi_0$ run used LIBERO with the instruction to pick up the cream cheese and place it in the tray. Its configuration specifies seed 0, ten evaluation episodes, a latent dimension of 50 and a query interval of 20 environment steps. The run summary records a success rate of 1.0 at a logged step of 500,000; the same summary separately reports 493,319 environment steps. These counters should not be treated as interchangeable. This run is a baseline reproduction and pipeline check, rather than a new method or a demonstration that the reproduction matches every detail of the published evaluation \cite{wagenmaker2025dsrl}.
+
+On RoboMimic can, the comparison run uses a residual-flow agent with a UNet-based configuration and the same recorded base-policy checkpoint path as the residual-SAC run. It is referred to here as the DICE-RL-style baseline. The comparison concerns different residual adaptation interfaces, not an evaluation of $\pi_0$ or a comparison with the LIBERO experiment. The underlying implementation and exact relationship to the published method should be verified before stronger claims about reproduction fidelity are made.
+
 \section{Can Manipulation Results}
+
+\ref{tab:can-results} reports the last recorded can evaluations. The residual-SAC run reached a logged success rate of 0.90 over 20 episodes; the residual-flow baseline recorded 0.95 over 120 episodes. The steps are taken from the individual evaluation history records and are not assumed to be environment interactions. The corresponding records also report episode-reward standard deviations of 0.30 and approximately 0.22, respectively. These are reward statistics, not confidence intervals or independently measured variability across seeds, and are therefore not presented as uncertainty on the success rates.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Recorded RoboMimic can evaluation summaries}
+    \label{tab:can-results}
+    \small
+    \setstretch{1}
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.2}
+    \begin{tabular}{@{}lrrrr@{}}
+        \toprule
+        \textbf{Method} & \textbf{Success} & \textbf{Episodes} & \textbf{Logged step} & \textbf{Reward SD} \\
+        \midrule
+        Residual SAC & 0.90 & 20 & 448,000 & 0.30 \\
+        Residual-flow baseline & 0.95 & 120 & 480,000 & 0.22 \\
+        \bottomrule
+    \end{tabular}
+
+    \par\smallskip
+    \parbox{0.9\textwidth}{\footnotesize The runs use seed 42 and the same recorded base-checkpoint path, but different evaluation counts and logged steps. Steps identify the last evaluation records, not the later run-summary steps. Reward SD is the per-episode reward standard deviation, not an uncertainty interval for success rate.}
+\end{table}
+
+The observations show that both runs achieved high recorded success under their respective evaluations. They do not establish superiority of either method: the episode counts and evaluation steps differ, only one training seed is recorded, and the episode initialization and checkpoint-selection protocols require further confirmation. In particular, the observed difference cannot be attributed to the gate, residual bound, network architecture, or replay configuration without controlled ablations.
+
 \section{Transport Task Validation}
+
+The two-arm transport run tested residual SAC with a 14-dimensional action and an eight-step action chunk. Its last evaluation record reports a success rate of 0.80 over 20 episodes at logged step 608,000 and an episode-reward standard deviation of 0.40. The run-summary step is later, at 627,584, and is not the step of that evaluation. The experiment indicates that the configured residual approach ran on a higher-dimensional task; it does not by itself establish cross-task transfer of a trained policy, because the task used its own pretrained checkpoint and residual training run. No same-task baseline is reported here.
+
 \section{Convergence and Qualitative Analysis}
+
+The retained W\&B run files contain repeated evaluation records for the two can runs and the transport residual-SAC run. \ref{fig:simulation-evaluation-history} shows their unsmoothed success rates against the logged W\&B step. Each point represents a separate evaluation, not variability across training seeds. The can evaluations use 20 and 120 episodes respectively, and transport uses 20; the unequal counts and single recorded seed limit comparisons. The step counter and evaluation initialization require further verification, so the horizontal axis is not interpreted as environment interactions and the curves are not used to claim relative sample efficiency or superiority.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{assets/figures/simulation_evaluation_history.pdf}
+    \caption{Recorded evaluation success rates for RoboMimic can and transport. Curves show individual evaluations from one seed per run, without smoothing or error bars. Can methods use different evaluation episode counts; transport has no same-task baseline.}
+    \label{fig:simulation-evaluation-history}
+\end{figure}
+
+Contact failure, object slip, and action oscillation are plausible failure categories but cannot be assigned to these runs without inspecting recorded trajectories. Task images and qualitative examples remain to be added when their provenance and evaluation conditions can be verified.
+
+The simulation evidence supports a preliminary feasibility assessment of residual learning over an image-based flow policy. It does not isolate individual component effects, demonstrate multi-seed robustness, or establish that the approach improves a frozen VLA. Those limitations guide the future experiments described in Chapter 7.
 
 \endgroup

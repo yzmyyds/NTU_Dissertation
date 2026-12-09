@@ -23,47 +23,48 @@ Three practical gaps motivate this dissertation. First, updating large pretraine
 
 \section{Objectives and Scope}
 
-The overall objective of this dissertation is to determine, through controlled experiments, whether a lightweight residual policy learned on top of a frozen vision-language-action (VLA) policy can extend its operating range under shifted contact dynamics, and to characterize the conditions under which the approach succeeds, saturates, or fails. This objective is addressed through four goals.
+The overall objective of this dissertation is to investigate lightweight residual adaptation as a route towards improving frozen vision-language-action (VLA) policies in contact-rich manipulation. The current experiments reproduce a frozen $\pi_0$ baseline separately and test residual adaptation on a frozen image-based flow policy without language conditioning; combining residual SAC with frozen $\pi_0$ remains future work. The present results do not establish improved VLA performance under shifted contact dynamics. This objective is addressed through four goals.
 
 The first goal is to construct a reproducible simulation-to-real experimental platform. This includes the LIBERO and RoboMimic environments, a consistent protocol for evaluating success rates and episode statistics, and a logging pipeline that records each run's configuration, training curves, and qualitative rollouts. The platform is intended to make reported results traceable to their configurations and evaluation episodes.
 
 The second goal is to reproduce the DSRL-$\pi_0$ baseline on a LIBERO manipulation task. This reproduction is reported as a baseline rather than as a contribution. It provides a reference for checking the local implementation, data pipeline, and evaluation procedure before interpreting results from the proposed residual method.
 
-The third goal is to implement and evaluate R3L. A flow-matching policy is first supervised-fine-tuned on demonstrations and then frozen; a separate residual actor, trained using soft actor-critic (SAC), learns a bounded correction to its actions. A learned gate modulates the residual magnitude. R3L is evaluated on the RoboMimic can task against a dice-RL baseline and on the two-arm transport task to examine whether the same training recipe is applicable to a higher-dimensional action space. The DSRL-$\pi_0$ reproduction is a separate LIBERO baseline and is not a trainable noise-actor component of R3L. The reflective arbitration mechanism, including fast/slow-timescale gating and interrupt-and-rollback, is specified as a design rather than presented as an implemented and evaluated component.
+The third goal is to implement and evaluate R3L as a preliminary residual-SAC study. A pretrained image-conditioned flow-matching policy is frozen; a separate residual actor, trained using soft actor-critic (SAC), learns a bounded correction to its actions. A learned gate modulates the residual magnitude. R3L is evaluated on the RoboMimic can task against a DICE-RL-style residual-flow baseline and on the two-arm transport task to examine whether the same training recipe is applicable to a higher-dimensional action space. Neither RoboMimic policy uses a VLA. The DSRL-$\pi_0$ reproduction is a separate LIBERO baseline and is not a trainable noise-actor component of R3L. Combining R3L with frozen $\pi_0$ and reflective arbitration are planned rather than implemented and evaluated.
 
 The fourth goal is to document the author's contribution to the FR3 human-in-the-loop experiments reported in REMA. The author conducted the real-robot experiments for this study, which introduced reinforcement learning with explicit manifold alignment to improve online learning from sparse rewards \cite{guo2026rema}. This real-robot evaluation is a separate study from R3L: R3L is evaluated in simulation only, and the REMA results are not evidence of R3L's real-robot performance.
 
-The scope is deliberately bounded. Table~\ref{tab:scope} distinguishes components implemented and evaluated in this dissertation from adjacent work that is designed, deferred, or excluded.
+The scope is deliberately bounded. \ref{tab:scope} distinguishes components implemented and evaluated in this dissertation from adjacent work that is designed, deferred, or excluded.
 
 \begin{table}[htbp]
     \centering
     \caption{Scope of this dissertation}
     \label{tab:scope}
     \small
-    \begin{tabular}{p{0.46\textwidth}p{0.46\textwidth}}
-        \textbf{Within scope (implemented and evaluated)} &
-        \textbf{Outside scope (design, deferred, or excluded)} \\[0.5\baselineskip]
-        DSRL-$\pi_0$ baseline reproduction on LIBERO &
-        Full-parameter fine-tuning of the VLA backbone \\[0.5\baselineskip]
-        Residual SAC policy on RoboMimic can and transport tasks &
-        Explicit generative world models, including 3D Gaussian Splatting (3DGS)-based dynamics models \\[0.5\baselineskip]
-        Learned gating of the residual magnitude &
-        High-level reflective arbitration (fast/slow-timescale gating and interrupt-and-rollback); specified as a design in Chapter 4 and deferred to future work in Chapter 7 \\[0.5\baselineskip]
-        Author-conducted FR3 human-in-the-loop experiments reported in REMA (separate from R3L) \cite{guo2026rema} &
-        Large-scale multi-task training and cross-embodiment transfer \\[0.5\baselineskip]
-        Success-rate and intervention-rate evaluation &
-        Additional ablations requiring training runs unavailable at the time of writing \\
+    \setstretch{1}
+    \renewcommand{\arraystretch}{1.2}
+    \begin{tabular}{@{}p{0.43\textwidth}p{0.51\textwidth}@{}}
+        \toprule
+        \textbf{Area} & \textbf{Status} \\
+        \midrule
+        DSRL-$\pi_0$ on LIBERO & Baseline reproduction; frozen $\pi_0$ \\
+        Residual SAC on RoboMimic & Evaluated on can and transport with a frozen image-based flow policy \\
+        FR3 human-in-the-loop study & REMA collaboration, separate from R3L \cite{guo2026rema} \\
+        Residual SAC with $\pi_0$ & Planned, not yet evaluated \\
+        Reflective arbitration & Proposed design, not implemented \\
+        Further experiments & Ablations and multi-task or cross-embodiment transfer not evaluated \\
+        Other excluded methods & Full VLA fine-tuning and explicit world models \\
+        \bottomrule
     \end{tabular}
 \end{table}
 
-Two qualifications follow from this scope. First, the dissertation does not claim that a three-layer architecture has been fully implemented: the mid-level and low-level components are implemented and evaluated, whereas the high-level reflective module remains a design. Second, the RoboMimic can comparison uses the same task, random seed, and base-policy checkpoint family, but the evaluation episode counts differ: 20 for R3L and 120 for the dice-RL baseline. The comparison is therefore treated as evidence of feasibility and approximate comparability, not as a statistically controlled demonstration of superiority.
+Two qualifications follow from this scope. First, the dissertation does not claim that a three-layer architecture has been fully implemented: the mid-level and low-level components are implemented and evaluated, whereas the high-level reflective module remains a design. Second, the RoboMimic can comparison uses the same task, random seed, and base-policy checkpoint family, but the evaluation episode counts differ: 20 for R3L and 120 for the DICE-RL-style baseline. The comparison is therefore treated as preliminary evidence of feasibility, not as a statistically controlled demonstration of superiority.
 
 Within these boundaries, the dissertation makes four contributions:
 \begin{enumerate}
     \item A reproducible simulation-to-real experimental platform with a traceable evaluation protocol.
     \item A reproduction of the DSRL-$\pi_0$ baseline on LIBERO, reported as a reference point rather than a methodological contribution.
-    \item An implementation and empirical characterization of residual reinforcement learning on top of a frozen VLA, evaluated against a dice-RL baseline on a contact-rich can task and on a two-arm transport task.
-    \item The author's real-robot experimental contribution to REMA on the FR3 platform, including the reported reduction in intervention rate and increase in autonomous success \cite{guo2026rema}.
+    \item An implementation and preliminary evaluation of residual reinforcement learning on top of a frozen image-based flow policy, compared with a DICE-RL-style baseline on can and evaluated on the two-arm transport task.
+    \item The author's real-robot experimental contribution to REMA on the FR3 platform, reported alongside the study's real-robot results across FR3 and A1 \cite{guo2026rema}.
 \end{enumerate}
 
 \section{Dissertation Organisation}
@@ -74,7 +75,7 @@ Chapter 3 reviews related work in five areas: VLA architectures and action repre
 
 Chapter 4 presents the R3L methodology. It formulates the problem, describes the overall architecture and the control equation combining a nominal action with a gated residual, details the frozen flow-based policy and low-level residual actor, specifies the reflective arbitration module as a design, and describes the two-stage training protocol and implementation.
 
-Chapter 5 reports the simulation experiments, including the environments, tasks, and evaluation protocol; the baseline reproduction; the comparison with dice-RL on the can task; the transport results; and analyses of convergence behavior and limitations.
+Chapter 5 reports the simulation experiments, including the environments, tasks, and evaluation protocol; the baseline reproduction; the comparison with the DICE-RL-style baseline on the can task; the transport results; and analyses of convergence behavior and limitations.
 
 Chapter 6 reports the author's FR3 real-robot experimental contribution to REMA. It describes the hardware and intervention protocol, presents the intervention and autonomous-success results reported in the REMA study, and distinguishes those results from the simulation-only evaluation of R3L.
 
