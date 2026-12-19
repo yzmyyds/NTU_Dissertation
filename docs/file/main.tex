@@ -13,6 +13,7 @@
 \usepackage{hyperref}                         % 目录超链接
 \hypersetup{hidelinks,colorlinks=false,linktoc=all}
 \usepackage{booktabs}                         % 美化表格
+\usepackage{multirow}                         % 多行合并
 \usepackage{array}                            % 处理表格对齐
 \usepackage{multicol}                         % 多列布局
 \usepackage[toc,page]{appendix}               % 处理附录
@@ -155,6 +156,7 @@
     \begingroup
     \vspace{-2em} % 减少上方间距
     \chapter*{\listfigurename}%
+    \addcontentsline{toc}{chapter}{\listfigurename}%
     \@starttoc{lof}%
     \endgroup
 }
@@ -169,6 +171,7 @@
     \begingroup
     \vspace{-2em} % 减少上方间距
     \chapter*{\listtablename}%
+    \addcontentsline{toc}{chapter}{\listtablename}%
     \@starttoc{lot}%
     \endgroup
 }

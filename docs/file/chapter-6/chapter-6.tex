@@ -3,7 +3,7 @@
 \begingroup
 \justifying
 \setlength{\parindent}{0pt}
-\setstretch{2}
+\setstretch{1.5}
 \setlength{\parskip}{0.5\baselineskip}
 \titlespacing{\chapter}{0pt}{0pt}{0pt}
 \titlespacing{\section}{0pt}{0pt}{0pt}
@@ -16,7 +16,7 @@ The real-robot experiments were conducted on a Franka Research 3 (FR3) platform 
 
 \section{REMA Framework and Human-Intervention Protocol}
 
-REMA uses successful trajectories as a reference for assessing subsequent experience and calibrating the learning signal \cite{guo2026rema}. Its role is different from the action-space correction studied in R3L: REMA concerns how experience contributes to learning, whereas R3L adds a learned correction to a nominal action. Their potential combination is a future research direction, not a result of the present experiments.
+REMA uses successful trajectories as a reference manifold---constructed via arc-length resampling and low-frequency discrete cosine transform (DCT) compression in $SE(3)$---to assess subsequent experience and calibrate sparse-reward credit assignment \cite{guo2026rema}. Its role complements the action-space residual studied in VLA-R3L: REMA calibrates episode-level reward signals during real-robot HIL learning, whereas VLA-R3L modifies executed actions via latent noise steering and bounded residuals. Notably, REMA's low-frequency DCT success-manifold formulation directly inspired the differentiable chunk-wise DCT manifold regularizer (v6m) developed and validated in simulation in Sections~4.4 and~5.4; combining both frameworks on physical hardware remains a concrete direction for future work.
 
 The human-in-the-loop setting allows a person to intervene during robot learning and provide corrective data. The exact takeover criteria and the denominator used for intervention rate require verification against the experimental protocol and are not inferred from the published percentages.
 
@@ -36,7 +36,7 @@ The two FR3 tasks were Insert Pipe, a tight-tolerance insertion task, and Fold T
         \includegraphics[width=\linewidth]{assets/figures/rema_fr3_fold_towel_video.png}\\
         (b) Fold Towel
     \end{minipage}
-    \caption{Selected frames from the REMA FR3 training videos \cite{guo2026rema}: (a) at 25~s in the 5$\times$ video and (b) at 55~s in the 8$\times$ video. The original overlays are retained; the manifold labels are visualisations. These selected training frames are not autonomous evaluation trials. Source: \href{https://github.com/wkguo/wkguo.github.io/tree/186ad24fa081acbaa0b9b5e237aba2c3a715947d/REMA/assets/videos}{REMA project videos}.}
+    \caption[Selected frames from the REMA FR3 training videos]{Selected frames from the REMA FR3 training videos \cite{guo2026rema}: (a) at 25~s in the 5$\times$ video and (b) at 55~s in the 8$\times$ video. The original overlays are retained; the manifold labels are visualisations. These selected training frames are not autonomous evaluation trials. Source: \href{https://github.com/wkguo/wkguo.github.io/tree/186ad24fa081acbaa0b9b5e237aba2c3a715947d/REMA/assets/videos}{REMA project videos}.}
     \label{fig:rema-fr3-video}
 \end{figure}
 
@@ -52,8 +52,8 @@ Under the same wall-clock training budget, the REMA paper reported an interventi
 
 \begin{figure}[htbp]
     \centering
-    \includegraphics[width=0.88\textwidth]{assets/figures/rema_reported_aggregate.pdf}
-    \caption{Reported real-world scratch-training comparison under the same wall-clock budget, redrawn from the summary values in \cite{guo2026rema}. The results span A1 and FR3 tasks; the source reports different run counts for the two platforms. No uncertainty intervals or task-specific estimates are inferred from these summary values.}
+    \includegraphics[width=0.78\textwidth]{assets/figures/rema_reported_vec.pdf}
+    \caption[Reported real-world scratch-training comparison from REMA]{Reported real-world scratch-training comparison under the same wall-clock budget, redrawn from the summary values in \cite{guo2026rema}. The results span A1 and FR3 tasks; the source reports different run counts for the two platforms. No uncertainty intervals or task-specific estimates are inferred from these summary values.}
     \label{fig:rema-reported-results}
 \end{figure}
 

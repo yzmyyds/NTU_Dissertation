@@ -2,26 +2,30 @@
 \addcontentsline{toc}{chapter}{Symbols}
 
 \noindent
-\begin{tabular}{p{3.5cm}p{9.5cm}}
-$s$ & State \\
-$o$ & Observation, including image and proprioceptive input \\
-$a_t$ & Action at time step $t$ \\
-$a_{\mathrm{base},t}$ & Nominal action produced by the frozen base policy at time step $t$ \\
-$A_{\mathrm{base}}$ & Nominal action chunk decoded by the base policy \\
-$\Delta a_t$ & Residual action produced by the residual actor at time step $t$ \\
-$w$ & Latent noise variable optimized by the RL noise actor \\
-$H$ & Action chunk horizon \\
-$\pi_{\mathrm{base}}$ & Frozen pretrained base policy \\
-$\pi_{\mathrm{res}}$ & Residual policy \\
-$\alpha_t$ & Dynamic authority coefficient (gate) \\
-$\epsilon_t$ & Safety bound for residual clipping \\
-$\theta$ & Parameters of the residual actor \\
-$\phi$ & Parameters of the critic network \\
-$Q(s,a)$ & Action-value function \\
-$r$ & Reward \\
-$\gamma$ & Discount factor \\
-$\tau$ & Soft target update coefficient \\
-$\alpha_{\mathrm{temp}}$ & SAC entropy temperature coefficient, distinct from $\alpha_t$ \\
-$\sigma_Q^2$ & Critic ensemble variance (design chapter/future work) \\
-$F_{\mathrm{actual}}, F_{\mathrm{pred}}$ & Actual and predicted contact force/torque (future work) \\
+\begin{tabular}{p{3.6cm}p{9.4cm}}
+$s_t$ & Low-dimensional proprioceptive robot state at step $t$ \\
+$I_t$ & Multi-view RGB camera observation at step $t$ \\
+$o_t = (I_t, s_t)$ & Multimodal robot observation at step $t$ \\
+$\ell$ & Natural-language task instruction \\
+$H_{\mathrm{prefix}}$ & PaliGemma VLM prefix hidden states ($816 \times 2048$ in $\pi_0$) \\
+$z_t$ & Compressed frozen VLA representation (e.g., 256-D RL Token) \\
+$w_t$ & Latent diffusion/flow noise variable output by the DSRL actor $\pi_W$ \\
+$a_t^{\mathrm{base}}$ & Nominal action chunk decoded by frozen $\pi_0(o_t, \ell, w_t)$ \\
+$\Delta a_t$ & Bounded residual action chunk produced by $\pi_{\mathrm{res}}$ \\
+$a_t^{\mathrm{final}}$ & Final clipped action chunk executed in the environment \\
+$H$ & Action chunk horizon executed per policy query (20 in LIBERO, 5 in MetaWorld) \\
+$\pi_{\mathrm{base}}, \pi_0$ & Frozen pretrained base / VLA policy \\
+$\pi_W$ & DSRL latent-noise policy \\
+$\pi_{\mathrm{res}}$ & Residual action-refinement policy \\
+$\alpha_t$ & Learned residual-authority gate in $[0,1]$ (ablated in v2--v4) \\
+$\epsilon(t)$ & Curriculum-ramped component-wise residual bound ($0.01 \to 0.05$) \\
+$m_\tau$ & Learned temporal adaptive weight for chunk step $\tau \in \{1,\ldots,H\}$ \\
+$Q_A(o, a^{\mathrm{final}})$ & Unified 10-Q action-space critic ensemble (v6 / v6m) \\
+$Q_W(o, w)$ & Noise-space critic ensemble distilled from $Q_A$ (v6 / v6m) \\
+$Q_{\mathrm{res}}(s, z, a)$ & Standalone 5-Q residual critic ensemble (v1--v5) \\
+$r_t, \gamma, \tau$ & Environment reward, discount factor, and Polyak EMA rate \\
+$\alpha_{\mathrm{temp}}$ & SAC entropy temperature coefficient (distinct from gate $\alpha_t$) \\
+$\Phi(s)$ & Potential function for policy-invariant approach shaping \\
+$\phi_{\mathrm{DCT}}, d_{\mathcal{M}}^2$ & 24-D chunk-wise DCT-II trajectory feature and Mahalanobis distance to success manifold $\mathcal{M}$ \\
+$\lambda$ & Manifold regularization loss weight ($\lambda = 5$ in v6m) \\
 \end{tabular}

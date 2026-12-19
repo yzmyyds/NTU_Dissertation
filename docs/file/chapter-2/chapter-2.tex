@@ -2,7 +2,7 @@
 \begingroup
 \justifying
 \setlength{\parindent}{0pt}
-\setstretch{2}
+\setstretch{1.5}
 \setlength{\parskip}{0.5\baselineskip}
 \titlespacing{\chapter}{0pt}{0pt}{0pt}
 \titlespacing{\section}{0pt}{0pt}{0pt}
@@ -36,8 +36,8 @@ A vision-language-action model conditions robot actions on visual observations a
 
 \begin{figure}[htbp]
     \centering
-    \includegraphics[width=\textwidth]{assets/figures/vla_frame_paired.drawio.png}
-    \caption{Functional overview of a vision-language-action policy. Matching numbers identify illustrative examples of the same REMA task on the input and execution sides: (1) Place Teacup, (2) Place Toast, (3) Insert Pipe, and (4) Fold Towel. Images are selected training-video frames \cite{guo2026rema}, not necessarily from the same rollout; the example instruction applies to task~1. They do not depict a VLA or DSRL evaluation. The joint and gripper icon is schematic, and model pathways vary.}
+    \includegraphics[width=0.90\textwidth]{assets/figures/vla_frame_paired.drawio.png}
+    \caption[Functional overview of a vision-language-action policy]{Functional overview of a vision-language-action policy. Matching numbers identify illustrative examples of the same REMA task on the input and execution sides: (1) Place Teacup, (2) Place Toast, (3) Insert Pipe, and (4) Fold Towel. Images are selected training-video frames \cite{guo2026rema}, not necessarily from the same rollout; the example instruction applies to task~1. They do not depict a VLA or DSRL evaluation. The joint and gripper icon is schematic, and model pathways vary.}
     \label{fig:vla-architecture}
 \end{figure}
 
@@ -74,7 +74,7 @@ Autoregressive action tokenization represents control as a sequence of discrete 
 \end{equation}
 where $v_{\theta}$ is a learned vector field. At inference, numerical integration of the learned ordinary differential equation transforms an initial noise sample into an action chunk conditioned on $c_t$ \cite{black2024pi0}. Training over action chunks allows the model to represent temporal structure across multiple control steps and, when supported by the learned conditional distribution, alternative plausible action sequences. This can provide coherent chunk-level predictions without selecting each action independently. However, flow matching does not guarantee smooth or safe physical motion by itself: those properties depend on the training data, action parameterization, model, integration procedure, and downstream controller.
 
-Flow-based VLA policies motivate the longer-term application considered in this dissertation. The current R3L experiments use a frozen image-based flow policy without a VLA; combining the residual learner with frozen $\pi_0$ remains future work. The present chapter establishes the policy and action-generation concepts needed to understand these settings.
+Flow-based VLA policies form the direct foundation of the VLA-R3L framework investigated in this dissertation. In $\pi_0$, action generation naturally factorizes into two stages: a PaliGemma vision-language prefix pass that encodes multi-view RGB images and natural-language instructions into prefix hidden states $H_{\mathrm{prefix}}$ and populates a key--value (KV) attention cache, followed by an iterative flow-matching suffix denoising loop that maps a Gaussian noise sample $w \sim \mathcal{N}(0, I)$ into a continuous action chunk $a^{\mathrm{base}}$ while reusing the cached prefix \cite{black2024pi0}. Crucially, because $H_{\mathrm{prefix}}$ depends only on the visual observation and instruction---and not on the diffusion noise $w$---both the latent-steering policy and the action-space residual policy can consume a compact representation extracted from the same prefix pass at zero additional VLM forward cost. Diffusion Steering via Reinforcement Learning (DSRL) exploits the suffix interface by training a reinforcement-learning policy $\pi_W(w \mid o_t)$ to select structured latent noise inputs for a frozen diffusion or flow generator, adapting closed-loop behavior without modifying base-model weights \cite{wagenmaker2025dsrl}. Alongside the main frozen-$\pi_0$ study on LIBERO, LIBERO-Plus, and Meta-World, this dissertation retains preliminary residual experiments on a frozen image-based flow policy in RoboMimic.
 
 \section{Behavioral Cloning and Residual Reinforcement Learning}
 
@@ -120,8 +120,8 @@ where $\alpha$ controls the entropy--return trade-off. The critics are trained t
 
 \begin{figure}[htbp]
     \centering
-    \includegraphics[width=\textwidth]{assets/figures/sac_training_clean.drawio.png}
-    \caption{Simplified SAC training loop. Actions are executed in the environment, resulting transitions are replayed, and twin critics guide actor updates; slowly updated target critics provide bootstrap values. The two actor boxes denote the same policy, shown twice to separate interaction from learning.}
+    \includegraphics[width=0.78\textwidth]{assets/figures/sac_training_vec.pdf}
+    \caption[Soft Actor--Critic off-policy training loop]{Soft Actor--Critic (SAC) off-policy training loop. Environment transitions are stored in a replay buffer, critic ensembles regress onto Polyak-averaged soft Bellman targets, and the stochastic actor maximizes expected return plus entropy regulated by an adaptive temperature $\alpha_{\mathrm{temp}}$.}
     \label{fig:sac-training}
 \end{figure}
 
@@ -142,8 +142,8 @@ For VLA adaptation, the key advantage is that the large pretrained policy can re
 
 \begin{figure}[htbp]
     \centering
-    \includegraphics[width=\textwidth]{assets/figures/residual_rl_distinct.drawio.png}
-    \caption{Illustrative action-space composition in residual RL. The vectors are conceptual, not experimental measurements. The nominal policy may be a VLA, whereas the RoboMimic experiments use a non-VLA base.}
+    \includegraphics[width=0.84\textwidth]{assets/figures/residual_rl_vec.pdf}
+    \caption[Action-space composition in residual reinforcement learning]{Action-space composition in residual reinforcement learning. A frozen pretrained policy $\pi_{\mathrm{base}}$ generates a nominal action chunk $a_t^{\mathrm{base}}$, while a lightweight zero-initialized residual actor $\pi_\phi$ learns a bounded additive correction $\Delta a_t$ from environment reward feedback.}
     \label{fig:residual-paradigm}
 \end{figure}
 
@@ -163,18 +163,18 @@ HG-DAgger formalizes this interaction as supervised intervention and data aggreg
 
 The REMA real-robot experiments use a human-in-the-loop setup in which the operator can intervene through a 6D SpaceMouse while observing the robot through fixed and wrist-mounted cameras \cite{guo2026rema}. The intervention supplies corrective control during difficult exploration; the resulting robot experience is recorded as trajectories for online reinforcement learning. The paper describes an initial set of successful expert demonstrations used to construct a reference trajectory manifold, followed by online collection of successes and failures. Thus, human input is not treated only as a stand-alone action label: it supports exploration and recovery, while the collected trajectories and their outcomes contribute to the RL data stream.
 
-REMA's specific contribution is reward calibration on the replayed trajectory data. The method compares a collected trajectory with the reference manifold using a normalized spectral distance. A successful trajectory retains the environment's success reward; a failed trajectory classified as on-manifold retains zero reward; and an off-manifold failure receives a small negative penalty. The calibrated transitions are then used for value learning, so failures that resemble task-relevant behavior remain available as informative near-misses, whereas divergent failures contribute a suppressive signal. Online successes can also update the reference manifold. \ref{fig:rema-intervention-pipeline} gives a high-level view of this process. It is a summary of the REMA procedure, not a claim that the dissertation's R3L implementation uses this intervention or reward-calibration mechanism.
+REMA's specific contribution is reward calibration on the replayed trajectory data. The method compares a collected trajectory with the reference manifold using a normalized spectral distance $d_{\mathrm{spec}}(\tau)$ against a quantile threshold $\theta = \alpha Q_{95}$. A successful trajectory retains the environment's sparse reward ($\tilde{r}_t = r_t^{\mathrm{env}}$); a failed trajectory classified as on-manifold ($d_{\mathrm{spec}}(\tau) < \theta$) retains zero reward ($\tilde{r}_t = 0$); and an off-manifold failure ($d_{\mathrm{spec}}(\tau) \ge \theta$) receives a small per-step negative penalty ($\tilde{r}_t = -\epsilon$, e.g., $\epsilon = 0.01$). The calibrated transitions are then used for value learning, so failures that resemble task-relevant behavior remain available as informative near-misses, whereas divergent failures contribute a suppressive signal. Online successes can also update the reference manifold via EMA ($\beta = 0.4$). \ref{fig:rema-intervention-pipeline} gives a high-level view of this process. It is a summary of the REMA procedure, not a claim that the dissertation's R3L implementation uses this intervention or reward-calibration mechanism.
 
 \begin{figure}[htbp]
     \centering
-    \includegraphics[width=\textwidth]{assets/figures/rema_intervention_distinct.drawio.png}
-    \caption{Conceptual REMA trajectory alignment and reward calibration. Human-guided experience is compared with a successful-trajectory reference; the paths shown are schematic rather than experimental measurements.}
+    \includegraphics[width=0.85\textwidth]{assets/figures/rema_intervention_vec.pdf}
+    \caption[Conceptual REMA trajectory alignment and reward calibration]{Conceptual REMA trajectory alignment and reward calibration. Human-guided experience is compared with a successful-trajectory reference; the paths shown are schematic rather than experimental measurements.}
     \label{fig:rema-intervention-pipeline}
 \end{figure}
 
 \subsection{Evaluation Metrics}
 
-The evaluation should report task performance and interaction cost together. Success rate measures the fraction of evaluation episodes that satisfy the task's terminal success condition. Human-intervention burden can be reported in two complementary ways: the mean number of discrete intervention events per episode, and the episode-level intervention ratio, namely the fraction of episodes containing at least one intervention. These denominators are not interchangeable. If an experiment instead measures the fraction of control steps or elapsed time under human control, that quantity should be named and reported separately. Sample efficiency measures the environment interactions or training steps required to reach a prespecified success-rate threshold $X\%$; the threshold and treatment of runs that do not reach it must be stated. Episode length is the number of environment steps from reset to success, failure, or the time limit, and should be summarized with a clear statement about whether it includes all episodes or only successful ones. \ref{tab:chapter2-metrics} defines the measures used to organize the later evaluation.
+The evaluation should report task performance, learning speed, paired component effects, and interaction cost together. Success rate measures the fraction of evaluation episodes that satisfy the task's terminal success condition. To summarize sample efficiency across an entire training run without cherry-picking a single checkpoint, this dissertation reports the normalized area under the learning curve (NAUC), defined as the mean evaluation success rate averaged across all periodic evaluation checkpoints, together with early-stage mean success rate (over the first five evaluations, $\approx 50{,}000$ environment steps) and final success rate. To isolate whether a learned residual improves execution on the spot---distinct from indirect exploration benefits---the evaluation also measures the \textit{paired residual gain}, evaluating the identical checkpoint with and without the residual on identical initial states and random seeds. In sparse-reward shaping experiments, potential-based reward shaping (PBRS) augments rewards via $F(s, s') = \gamma \Phi(s') - \Phi(s)$, which is proven to preserve the optimal policy of the underlying MDP \cite{ng1999pbrs}. Human-intervention burden can be reported in two complementary ways: the mean number of discrete intervention events per episode, and the episode-level intervention ratio, namely the fraction of episodes containing at least one intervention. These denominators are not interchangeable. If an experiment instead measures the fraction of control steps or elapsed time under human control, that quantity should be named and reported separately. Episode length is the number of environment steps from reset to success, failure, or the time limit, and should be summarized with a clear statement about whether it includes all episodes or only successful ones. \ref{tab:chapter2-metrics} defines the measures used to organize the later evaluation.
 
 \begin{table}[htbp]
     \centering
@@ -183,14 +183,16 @@ The evaluation should report task performance and interaction cost together. Suc
     \small
     \setstretch{1}
     \renewcommand{\arraystretch}{1.2}
-    \begin{tabular}{@{}p{0.29\textwidth}p{0.65\textwidth}@{}}
+    \begin{tabular}{@{}p{0.31\textwidth}p{0.63\textwidth}@{}}
         \toprule
         \textbf{Metric} & \textbf{Definition} \\
         \midrule
-        Success rate & Successful episodes / evaluated episodes \\
+        Success rate (final / peak) & Successful episodes / evaluated episodes at fixed official initial states \\
+        Curve mean (NAUC) & Mean evaluation success rate across all periodic checkpoints \\
+        Early-stage SR (first 5 evals) & Mean evaluation success rate over the first $\approx 50{,}000$ environment steps \\
+        Paired residual gain & Difference in success rate (with minus without residual) on identical seeds and initial states \\
         Interventions per episode & Mean number of human intervention events \\
         Intervention-episode ratio & Episodes with intervention / evaluated episodes \\
-        Sample efficiency & Steps to a stated success-rate threshold \\
         Episode length & Steps from reset to termination or time limit \\
         \bottomrule
     \end{tabular}

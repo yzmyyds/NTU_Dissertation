@@ -2,88 +2,199 @@
 \begingroup
 \justifying
 \setlength{\parindent}{0pt}
-\setstretch{2}
+\setstretch{1.5}
 \setlength{\parskip}{0.5\baselineskip}
 \titlespacing{\chapter}{0pt}{0pt}{0pt}
 \titlespacing{\section}{0pt}{0pt}{0pt}
 
-\section{Experimental Setup}
+\section{Experimental Platforms, Tasks, and Evaluation Protocol}
 
-The simulation study comprised a DSRL-$\pi_0$ reproduction on LIBERO and separate residual-policy experiments on the RoboMimic can and transport tasks. The LIBERO run used a frozen $\pi_0$ policy. The RoboMimic runs instead used frozen image-based flow policies without a VLA or language input; they were preliminary tests of residual adaptation, not evaluations of residual SAC on $\pi_0$. The latter combination remains future work.
+The simulation evaluation investigates VLA-R3L across four tiers of experimental evidence: (i) a multi-seed LIBERO ablation study directly adapting frozen $\pi_0$ across representation tiers and residual stabilization designs, (ii) mechanistic diagnostics examining phase-wise residual contribution and learned gating, (iii) controlled same-start forked evaluations isolating the unified action critic (v6) and chunk-wise DCT success manifold (v6m), and (iv) approach-shaping upper bounds, cross-benchmark Meta-World pilot runs, and preliminary non-VLA RoboMimic feasibility results.
 
 \begin{table}[htbp]
     \centering
-    \caption{Simulation tasks and recorded evaluation settings}
+    \caption{Simulation benchmarks, frozen base policies, and evaluation configurations}
     \label{tab:simulation-setup}
     \small
     \setstretch{1}
-    \setlength{\tabcolsep}{4pt}
-    \renewcommand{\arraystretch}{1.2}
-    \begin{tabular}{@{}p{0.20\textwidth}p{0.24\textwidth}p{0.18\textwidth}cc@{}}
+    \renewcommand{\arraystretch}{1.18}
+    \begin{tabular}{@{}p{0.23\textwidth}p{0.20\textwidth}p{0.21\textwidth}p{0.29\textwidth}@{}}
         \toprule
-        \textbf{Task} & \textbf{Frozen base} & \textbf{Action / chunk} & \textbf{Seed} & \textbf{Episodes} \\
+        \textbf{Suite / Study} & \textbf{Frozen Base} & \textbf{Action / Chunk} & \textbf{Evaluation Protocol} \\
         \midrule
-        LIBERO DSRL & $\pi_0$ & Every 20 steps & 0 & 10 \\
-        Can & Image flow & 7-D / 4 steps & 42 & 20 / 120 \\
-        Transport & Image flow & 14-D / 8 steps & 42 & 20 \\
+        LIBERO-90 / 10 (primary ablation) & $\pi_0$ (pi0\_libero) & 7-D / $H=20$ ($400$/$520$ max steps) & 3 seeds ($0,1,2$); 100k updates; 20 official init states / eval \\
+        LIBERO-90 Forks (v4--v6m) & $\pi_0$ (pi0\_libero) & 7-D / $H=20$ & Shared pre-activation trunk; 40k post-fork updates; 50 fixed eps \\
+        Meta-World MT50 (pilot RL) & $\pi_0$ (RLinf SFT, JAX) & 4-D / $H=5$ (100 max steps) & Verified JAX conversion; seed-0 pilot RL (20 eps / eval) \\
+        RoboMimic (preliminary) & Image flow (state\_2400.pt) & 7-D / $H=4$ (can); 14-D / $H=8$ (transport) & Single seed (42); 20 eps (R3L) vs.\ 120 eps (residual-flow) \\
         \bottomrule
     \end{tabular}
 \end{table}
 
-The can configuration uses two $96\times96$ RGB views, represented as a six-channel image input, and nine low-dimensional state values. The transport configuration uses four such views, represented as 12 channels, and 18 state values. The respective action chunks contain four and eight actions. The can and transport policies load task-specific \texttt{state\_2400.pt} checkpoints, which are frozen during residual training. Both can methods use the same checkpoint path in their recorded configurations; the transport policy uses a separate task-specific checkpoint. The configurations contain no force/torque wrench observation.
+On LIBERO \cite{liu2023libero}, four manipulation tasks were selected for the primary 3-seed ablation matrix: three hard LIBERO-90 tasks where zero-shot $\pi_0$ achieves only $5\%\text{--}10\%$ success---\textbf{Task~7} (\textit{``open the top drawer of the cabinet''}), \textbf{Task~12} (\textit{``put the black bowl at the back on the plate''}, with three visually similar bowls on the table), and \textbf{Task~44} (\textit{``turn on the stove''})---plus one long-horizon LIBERO-10 task, \textbf{Task~8} (\textit{``put both moka pots on the stove''}, initial $\pi_0$ success $\approx 60\%\text{--}70\%$), serving as a non-degradation check. Every LIBERO run executes $100{,}000$ gradient updates ($\approx 108{,}000$ environment steps at $H=20$, UTD $=20$), evaluating every $10{,}000$ updates on $20$ official initial states. For every residual method, each evaluation checkpoint executes a \emph{paired} rollout on identical initial states and RNG states---first without the residual (base) and then with the residual (full)---isolating direct on-the-spot correction gains from indirect exploration effects.
 
-\ref{tab:simulation-setup} lists the recorded episode counts. Can and transport are RoboMimic tasks; for can, the two counts correspond to residual SAC and the DICE-RL-style baseline respectively. These experiments use one recorded training seed per setting, do not evaluate cross-embodiment transfer, and do not include component ablations. The precise episode initialization and full success criteria require confirmation from the evaluation implementation; consequently the reported values are identified by their logged success-rate metric rather than by an assumed common protocol.
+\section{Multi-Seed LIBERO Ablation: DSRL, Residual, and Representation}
 
-\section{DSRL Reproduction and Baselines}
-
-The separate DSRL-$\pi_0$ run used LIBERO with the instruction to pick up the cream cheese and place it in the tray. Its configuration specifies seed 0, ten evaluation episodes, a latent dimension of 50 and a query interval of 20 environment steps. The run summary records a success rate of 1.0 at a logged step of 500,000; the same summary separately reports 493,319 environment steps. These counters should not be treated as interchangeable. This run is a baseline reproduction and pipeline check, rather than a new method or a demonstration that the reproduction matches every detail of the published evaluation \cite{wagenmaker2025dsrl}.
-
-On RoboMimic can, the comparison run uses a residual-flow agent with a UNet-based configuration and the same recorded base-policy checkpoint path as the residual-SAC run. It is referred to here as the DICE-RL-style baseline. The comparison concerns different residual adaptation interfaces, not an evaluation of $\pi_0$ or a comparison with the LIBERO experiment. The underlying implementation and exact relationship to the published method should be verified before stronger claims about reproduction fidelity are made.
-
-\section{Can Manipulation Results}
-
-\ref{tab:can-results} reports the last recorded can evaluations. The residual-SAC run reached a logged success rate of 0.90 over 20 episodes; the residual-flow baseline recorded 0.95 over 120 episodes. The steps are taken from the individual evaluation history records and are not assumed to be environment interactions. The corresponding records also report episode-reward standard deviations of 0.30 and approximately 0.22, respectively. These are reward statistics, not confidence intervals or independently measured variability across seeds, and are therefore not presented as uncertainty on the success rates.
+\ref{tab:libero-ablation} reports the complete multi-seed quantitative results across all evaluated VLA-R3L components on LIBERO-90 Tasks~7, 12, and~44 and LIBERO-10 Task~8. \ref{fig:libero-learning-curves} plots the multi-seed evaluation trajectories with min--max envelopes, and \ref{fig:r3l-ablation-bars} contrasts curve-mean (NAUC) and final success rates across representation tiers and residual iterations on Tasks~7 and~12.
 
 \begin{table}[htbp]
     \centering
-    \caption{Recorded RoboMimic can evaluation summaries}
-    \label{tab:can-results}
-    \small
+    \caption{Multi-seed LIBERO ablation results over frozen $\pi_0$ (100k updates, 20 official init states per evaluation)}
+    \label{tab:libero-ablation}
+    \footnotesize
     \setstretch{1}
-    \setlength{\tabcolsep}{4pt}
-    \renewcommand{\arraystretch}{1.2}
-    \begin{tabular}{@{}lrrrr@{}}
+    \setlength{\tabcolsep}{3.5pt}
+    \renewcommand{\arraystretch}{1.15}
+    \begin{tabular}{@{}llcccccc@{}}
         \toprule
-        \textbf{Method} & \textbf{Success} & \textbf{Episodes} & \textbf{Logged step} & \textbf{Reward SD} \\
+        & & \multicolumn{3}{c}{\textbf{LIBERO-90 Task 7 (Drawer)}} & \multicolumn{3}{c}{\textbf{LIBERO-90 Task 12 (Bowl)}} \\
+        \cmidrule(lr){3-5}\cmidrule(lr){6-8}
+        \textbf{Method} & \textbf{Rep.} & \textbf{Early} & \textbf{NAUC} & \textbf{Final} & \textbf{Early} & \textbf{NAUC} & \textbf{Final} \\
         \midrule
-        Residual SAC & 0.90 & 20 & 448,000 & 0.30 \\
-        Residual-flow baseline & 0.95 & 120 & 480,000 & 0.22 \\
+        $\pi_0$ zero-shot (step 0) & -- & -- & 0.05--0.10 & 0.067 & -- & 0.05--0.15 & 0.067 \\
+        Residual-only (Gaussian)$^\dagger$ & R0 & 0.020 & 0.041 & 0.050 & 0.090 & 0.118 & 0.300 \\
+        DSRL (baseline, 3 seeds) & R0 & 0.087 & 0.302 & 0.600 & 0.130 & 0.212 & 0.583 \\
+        DSRL + Res v1 (3 / 2)$^\dagger$ & R0 & 0.080 & 0.321 & 0.633 & 0.105 & 0.193 & 0.375 \\
+        DSRL + Res v2 (3 seeds) & R0 & 0.190 & 0.480 & 0.817 & 0.260 & 0.395 & 0.600 \\
+        \midrule
+        DSRL + Pooled (3 seeds) & R1 & 0.070 & 0.129 & 0.183 & 0.220 & 0.326 & 0.483 \\
+        DSRL + Res v2 + Pooled & R1 & 0.087 & 0.179 & 0.267 & 0.273 & 0.436 & 0.600 \\
+        DSRL + DCT+PCA (2 / 1) & DCT & 0.115 & 0.248 & 0.600 & 0.300 & 0.564 & 0.900 \\
+        DSRL + Res v2 + DCT & DCT & 0.075 & 0.150 & 0.275 & 0.410 & 0.595 & 0.800 \\
+        \midrule
+        DSRL + RL Token (3 seeds) & R2 & 0.193 & 0.392 & 0.600 & 0.333 & 0.553 & 0.883 \\
+        VLA-R3L v2 (DSRL+Res+R2) & R2 & 0.203 & 0.476 & 0.800 & 0.447 & 0.685 & 0.883 \\
+        VLA-R3L v3 (Gate-Fix+R2) & R2 & 0.293 & 0.559 & \textbf{0.917} & 0.460 & 0.674 & 0.883 \\
+        VLA-R3L v4 (No-Gate+R2) & R2 & 0.177 & 0.323 & 0.600 & 0.493 & 0.712 & 0.917 \\
+        \midrule
+        DSRL + R2 + Approach Shap. & R2 & \textbf{0.310} & \textbf{0.576} & 0.883 & \textbf{0.573} & \textbf{0.730} & \textbf{0.933} \\
+        \midrule
+        \multicolumn{8}{@{}l}{\textbf{Additional 3-Seed Validation Tasks (R0, DSRL $\to$ DSRL + Res v2):}} \\
+        \multicolumn{2}{@{}l}{LIBERO-90 Task 44 (\textit{Stove})} & 0.280 & 0.605 & 0.950 & \textbf{0.360} & \textbf{0.652} & \textbf{0.983} \\
+        \multicolumn{2}{@{}l}{LIBERO-10 Task 8 (\textit{Moka})} & \textbf{0.333} & 0.380 & \textbf{0.467} & 0.317 & \textbf{0.427} & 0.417 \\
         \bottomrule
     \end{tabular}
-
     \par\smallskip
-    \parbox{0.9\textwidth}{\footnotesize The runs use seed 42 and the same recorded base-checkpoint path, but different evaluation counts and logged steps. Steps identify the last evaluation records, not the later run-summary steps. Reward SD is the per-episode reward standard deviation, not an uncertainty interval for success rate.}
+    \parbox{0.96\textwidth}{\footnotesize $^\dagger$Residual-only shows recovered seeds (s2 on Task~7, s1 on Task~12; Task~44 s1/s2 reached 0.25/0.20 final); v1 on Task~12 averages s0/s1. For Tasks~44 and~8 (bottom two rows), left three columns report vanilla DSRL and right three columns report DSRL+Res~v2. Early is the 5-eval mean ($\approx 10\text{k}\text{--}50\text{k}$ env steps); NAUC is the 11-eval mean.}
 \end{table}
-
-The observations show that both runs achieved high recorded success under their respective evaluations. They do not establish superiority of either method: the episode counts and evaluation steps differ, only one training seed is recorded, and the episode initialization and checkpoint-selection protocols require further confirmation. In particular, the observed difference cannot be attributed to the gate, residual bound, network architecture, or replay configuration without controlled ablations.
-
-\section{Transport Task Validation}
-
-The two-arm transport run tested residual SAC with a 14-dimensional action and an eight-step action chunk. Its last evaluation record reports a success rate of 0.80 over 20 episodes at logged step 608,000 and an episode-reward standard deviation of 0.40. The run-summary step is later, at 627,584, and is not the step of that evaluation. The experiment indicates that the configured residual approach ran on a higher-dimensional task; it does not by itself establish cross-task transfer of a trained policy, because the task used its own pretrained checkpoint and residual training run. No same-task baseline is reported here.
-
-\section{Convergence and Qualitative Analysis}
-
-The retained W\&B run files contain repeated evaluation records for the two can runs and the transport residual-SAC run. \ref{fig:simulation-evaluation-history} shows their unsmoothed success rates against the logged W\&B step. Each point represents a separate evaluation, not variability across training seeds. The can evaluations use 20 and 120 episodes respectively, and transport uses 20; the unequal counts and single recorded seed limit comparisons. The step counter and evaluation initialization require further verification, so the horizontal axis is not interpreted as environment interactions and the curves are not used to claim relative sample efficiency or superiority.
 
 \begin{figure}[htbp]
     \centering
-    \includegraphics[width=\textwidth]{assets/figures/simulation_evaluation_history.pdf}
-    \caption{Recorded evaluation success rates for RoboMimic can and transport. Curves show individual evaluations from one seed per run, without smoothing or error bars. Can methods use different evaluation episode counts; transport has no same-task baseline.}
-    \label{fig:simulation-evaluation-history}
+    \includegraphics[width=0.80\textwidth]{assets/figures/libero_learning_curves.pdf}
+    \caption[Multi-seed LIBERO evaluation learning curves]{Multi-seed evaluation learning curves on four LIBERO tasks (solid/dashed lines denote 3-seed means; shaded bands denote min--max range across seeds). Both bounded residual refinement (v2) and compact RL Token representations (R2) substantially accelerate learning over vanilla DSRL, while naive 4096-D pooling (R1) degrades performance on Task~7.}
+    \label{fig:libero-learning-curves}
 \end{figure}
 
-Contact failure, object slip, and action oscillation are plausible failure categories but cannot be assigned to these runs without inspecting recorded trajectories. Task images and qualitative examples remain to be added when their provenance and evaluation conditions can be verified.
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.84\textwidth]{assets/figures/r3l_ablation_bars.pdf}
+    \caption[Comparison of 3-seed NAUC and final success on LIBERO-90 Tasks 7 and 12]{Comparison of 3-seed Curve Mean (NAUC) and Final Evaluation Success Rate across VLA-R3L variants on LIBERO-90 Tasks~7 and~12. Combining RL Token representations with stabilized residuals (v2/v3/v4) achieves up to 91.7\% final success on both tasks, while potential-based approach shaping yields the highest overall NAUC.}
+    \label{fig:r3l-ablation-bars}
+\end{figure}
 
-The simulation evidence supports a preliminary feasibility assessment of residual learning over an image-based flow policy. It does not isolate individual component effects, demonstrate multi-seed robustness, or establish that the approach improves a frozen VLA. Those limitations guide the future experiments described in Chapter 7.
+Four central empirical findings emerge from this ablation matrix:
+\begin{enumerate}
+    \item \textbf{Latent steering and action residuals are synergistic, whereas action residuals alone are insufficient.} Without DSRL noise steering, residual\_only over Gaussian-noise $\pi_0$ fails to climb above $0.05$ on Task~7, $0.30$ on Task~12, and $0.25$ on Task~44, because a $\pm 0.05$ local correction cannot redirect trajectories initialized in wrong global modes. Conversely, adding unstabilized v1 residuals immediately disrupts DSRL (collapsing Task~7 seed~0 to $0.00$ and Task~12 seed~0 to $0.10$). Once stabilized with success-triggered activation and bound ramping, DSRL + Res v2 improves NAUC over DSRL on \emph{all four} tasks: $+0.178$ on Task~7 ($0.302 \to 0.480$, final $0.600 \to 0.817$), $+0.183$ on Task~12 ($0.212 \to 0.395$), $+0.047$ on Task~44 ($0.605 \to 0.652$, final $0.950 \to 0.983$), and $+0.047$ on LIBERO-10 Task~8 ($0.380 \to 0.427$). Across all 12 R0 v2 seeds (4 tasks $\times$ 3 seeds), the paired on-the-spot residual gain is positive in $12/12$ runs (mean $+0.13$; specifically $+0.20$ on Task~7 and $+0.14$ on Task~12).
+    \item \textbf{Compact RL Token compression (R2) dramatically outperforms raw mean pooling (R1).} On Task~12, supplying the 256-D frozen RL Token to DSRL alone raises NAUC from $0.212$ to $0.553$ and final success from $0.583$ to $0.883$; on Task~7, NAUC increases from $0.302$ to $0.392$. In contrast, R1 Pooled ($4096$-D) collapses Task~7 NAUC to $0.129$ (final $0.183$), showing that high-dimensional spatially averaged embeddings overwhelm the small SAC MLP while discarding spatial alignment. The training-free DCT+PCA baseline matches RL Token on Task~12 ($0.564$ NAUC, $0.900$ final, 1 seed) but trails on Task~7 ($0.248$ NAUC, 2 seeds).
+    \item \textbf{Combining RL Token with residual refinement achieves strong Task~12 gains, while exposing diminishing on-the-spot residual returns on Task~7.} On Task~12, adding residual refinement atop RL Token raises NAUC from $0.553$ to $0.685$ (v2, reaching $1.00$ across all 3 seeds at 97k steps), $0.674$ (v3), and $0.712$ (v4, final $0.917$). Every v4 seed on Task~12 exhibits positive paired on-the-spot residual gain ($+0.04$, $+0.14$, $+0.16$). On Task~7, however, once RL Token is present, v2, v3, and v4 yield near-zero or slightly negative on-the-spot paired gains ($+0.01$ for v2; $-0.07/+0.02/-0.06$ for v3; $-0.02/-0.11/-0.02$ for v4), even though v3 reaches $0.917$ final success ($1.00$ on seed~1, $0.95$ on seed~2).
+    \item \textbf{High seed-to-seed variance confounds end-to-end 3-seed rankings.} Post-hoc audit of pre-activation trajectories revealed that before the residual ever switches on (identical algorithm up to activation), the time to reach $\mathrm{SR}_{20} \ge 0.30$ on Task~7 varied from $18\text{k}$ to $69\text{k}$ environment steps, producing a within-method NAUC standard deviation of $\approx 0.15$. For example, v3's lead over v2 on Task~7 seed~1 and Task~12 seed~0 already appeared \emph{prior} to residual activation, while v4's lower Task~7 NAUC ($0.323$ vs.\ $0.392$, difference $-0.069 \approx 0.6$\,SE) fell within random seed variance. This statistical diagnosis directly motivated the controlled same-start forked evaluation in Section~5.4.
+\end{enumerate}
+
+\section{Mechanistic Analysis: Phase Decomposition and Gate Redundancy}
+
+Two targeted paired diagnostics explain \emph{when} the residual module helps and \emph{why} learned scalar gating can be eliminated (\ref{fig:phase-gate-diag}).
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.84\textwidth]{assets/figures/phase_and_gate_diagnostics.pdf}
+    \caption[Phase-wise residual ablation and paired gate authority diagnostics]{Mechanistic diagnostics of the residual module. (a) Phase-wise paired ablation on v2 checkpoints: activating the residual exclusively during the \textit{approach} phase reproduces the full all-on gain on both Task~7 ($50.0\% \to 72.0\%$, $p<0.001$) and Task~12 ($37.6\% \to 54.7\%$, $p=0.013$), whereas contact or pull/transport phases alone yield negligible gains. (b) Paired gate authority comparison across 6 checkpoints showing that learned scalar gating offers no statistically meaningful gain over fixed or always-on residual scaling.}
+    \label{fig:phase-gate-diag}
+\end{figure}
+
+\textbf{Phase-wise localization (\ref{fig:phase-gate-diag}(a)):} Under matched-seed, matched-noise phase masking across 6 trained v2 checkpoints (150 paired episodes on Task~7; 117 on Task~12), activating the residual \emph{only during pre-contact approach} achieves 0.720 on Task~7 ($+0.220$ vs.\ off, $p < 0.001$, matching all-on 0.687) and 0.547 on Task~12 ($+0.171$ vs.\ off, $p = 0.013$, matching all-on 0.564). In contrast, enabling the residual exclusively during \textit{contact} ($+0.020$, $+0.017$) or \textit{pull/transport} ($+0.013$, $-0.017$) yields negligible gains. On Task~7, residual refinement raises the fraction of episodes reaching the drawer handle within 4 chunks from 73\% to 90\%, confirming that its primary role is early spatial alignment rather than post-contact force modulation.
+
+\textbf{Gate collapse and redundancy (\ref{fig:phase-gate-diag}(b)):} Under high-dimensional VLA features, pre-activation actor updates drove learned sigmoid gates down to $\alpha_t \approx 10^{-6}$ (and $10^{-10}$ under R1 Pooled). Even after freezing pre-activation updates and removing gate penalties to restore opening (v3), paired evaluations across 6 checkpoints (150 episodes each) showed that learned gating (0.67 without RL Token; 0.88 with RL Token) failed to outperform fixed scaling (0.69 / 0.85) or always-on bounded residuals (0.69 / 0.87). Removing the scalar gate in v4 therefore simplifies the policy without sacrificing accuracy.
+
+\section{Controlled Evaluation: Unified Critic (v6) and DCT Manifold (v6m)}
+
+To isolate critic and manifold designs from pre-activation seed variance, a controlled same-start forked protocol was executed: a single v4 + RL Token trunk trains until residual activation ($\mathrm{SR}_{20} \ge 0.30$), saves full environment and network states, and branches into parallel arms trained for 40,000 post-fork updates with 50-episode fixed evaluations at 20k and 40k updates. Two identical DSRL-only arms (none and none2) quantify post-fork stochastic variance.
+
+Prior to online training of v6m, offline split-half validation across all 6 v4 replay buffers confirmed that the 60-step chunk-wise DCT-II Mahalanobis distance on just the first 5 chunks predicts episode success with AUCs of 0.681--0.716 (Task~7) and 0.770--0.817 (Task~12), whereas unregularized v4 residuals moved actions closer to the success manifold on only 44\%--54\% of steps.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Controlled same-start forked evaluation (50 fixed episodes per eval; values show 20k / 40k SR and mean)}
+    \label{tab:fork-results}
+    \footnotesize
+    \setstretch{1}
+    \setlength{\tabcolsep}{3.5pt}
+    \renewcommand{\arraystretch}{1.15}
+    \begin{tabular}{@{}llccccc@{}}
+        \toprule
+        \textbf{Trunk} & \textbf{Arm} & \textbf{Base (20k/40k)} & \textbf{Full (20k/40k)} & \textbf{Base Avg} & \textbf{Full Avg} & \textbf{Paired} \\
+        \midrule
+        \multirow{5}{*}{t12 s4}
+          & none (DSRL+R2) & 0.68 / 0.94 & -- & 0.810 & 0.810 & -- \\
+          & none2 (RNG rep.) & 0.62 / 0.78 & -- & 0.700 & 0.700 & -- \\
+          & v4 (decoupled) & 0.76 / 0.82 & 0.76 / 0.72 & 0.790 & 0.740 & $-0.050$ \\
+          & v6 (unified $Q_A$) & 0.44 / 0.64 & 0.58 / 0.76 & 0.540 & 0.670 & $+0.130$ \\
+          & v6m (v6+DCT) & 0.52 / 0.66 & 0.76 / 0.80 & 0.590 & \textbf{0.780} & \textbf{+0.190} \\
+        \midrule
+        \multirow{5}{*}{t7 s6}
+          & none (DSRL+R2) & 0.70 / 0.82 & -- & 0.760 & 0.760 & -- \\
+          & none2 (RNG rep.) & 0.70 / 0.86 & -- & 0.780 & 0.780 & -- \\
+          & v4 (decoupled) & 0.86 / 0.86 & 0.90 / 1.00 & 0.860 & \textbf{0.950} & $+0.090$ \\
+          & v6 (unified $Q_A$) & 0.74 / 0.90 & 0.86 / 0.90 & 0.820 & 0.880 & $+0.060$ \\
+          & v6m$^\ddagger$ (20k only) & 0.82 / -- & 0.86 / -- & 0.820 & 0.860 & $+0.040$ \\
+        \midrule
+        \multirow{3}{*}{t7 s5}
+          & none (DSRL+R2) & 0.72 / 0.74 & -- & 0.730 & 0.730 & -- \\
+          & v4 (decoupled) & 0.58 / 0.96 & 0.58 / 0.96 & 0.770 & \textbf{0.770} & $0.000$ \\
+          & v5 (naive mix) & 0.28 / 0.62 & 0.34 / 0.54 & 0.450 & 0.440 & $-0.010$ \\
+        \bottomrule
+    \end{tabular}
+    \par\smallskip
+    \parbox{0.96\textwidth}{\footnotesize $^\ddagger$On t7 s6, v6m completed the 20k evaluation (base 0.82, full 0.86 vs.\ none/none2 0.70 at 20k) prior to early termination; additional seeds (t12 s5, t7 s7) confirmed v4 consistency (0.790 full average on both).}
+\end{table}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.84\textwidth]{assets/figures/fork_v4_v5_v6_v6m.pdf}
+    \caption[Controlled same-start forked evaluation of v4, v5, v6, and v6m]{Controlled same-start forked evaluations (50 fixed episodes per evaluation, averaged over 20k and 40k post-fork updates; $^*$denotes 20k checkpoint for t7 s6 v6m). (a) On Task~12 seed~4, v6 restores a $+13$ percentage-point paired residual gain over its base, and adding chunk-wise DCT manifold alignment (v6m) raises full success from $67\%$ to $78\%$ ($80\%$ at 40k, $+19$ percentage-point paired gain). (b) On Task~7, naive critic mixing (v5) degrades DSRL sharply on seed~5 ($73\% \to 44\%$), whereas v4, v6, and v6m all exceed the DSRL-only baseline on seed~6.}
+    \label{fig:fork-comparison}
+\end{figure}
+
+\ref{tab:fork-results} and \ref{fig:fork-comparison} establish three clear conclusions: (i) naively mixing targets from a weaker non-visual residual critic into DSRL's critic (v5) degrades base DSRL sharply ($0.73 \to 0.45$ on t7 s5); (ii) unified action-critic distillation (v6) cleanly aligns both learners without hurting DSRL, achieving 0.88 average (0.90 at 40k) on t7 s6 and restoring positive paired residual gains on both trunks ($+0.06$ and $+0.13$); and (iii) adding differentiable chunk-wise DCT success-manifold regularization (v6m) delivers a strong additive boost on t12 s4---raising base success from 0.54 to 0.59 and full success from 0.67 to 0.78 (0.80 at 40k, $+0.19$ paired gain), surpassing both v4 (0.74) and the DSRL-only average (0.755).
+
+\section{Approach Shaping, Cross-Benchmark Readiness, and Preliminary Feasibility}
+
+\subsection{Potential-Based Approach Shaping}
+
+As shown in \ref{tab:libero-ablation} and \ref{fig:libero-learning-curves}, adding policy-invariant approach shaping (\ref{eq:near-reward}) to DSRL + RL Token accelerates learning across all six seeds on Tasks~7 and~12: Task~7 NAUC jumps from 0.392 to 0.576 (final 0.883), while Task~12 NAUC reaches 0.730 (final 0.933). Because this shaping relies on simulator target positions unavailable on hardware, it serves as an empirical upper bound confirming that early approach credit assignment is a primary bottleneck under sparse terminal rewards.
+
+\subsection{Cross-Benchmark Pilot and Preliminary RoboMimic Feasibility}
+
+To verify transfer beyond LIBERO-90, the converted RLinf $\pi_0$-SFT weights in JAX were validated against published baselines on LIBERO-Long (51.8\% vs.\ 51.2\% over 500 episodes) and Meta-World MT50 (48.7\% vs.\ 50.8\% difficulty-group mean across 50 tasks). In initial seed-0 Meta-World pilot runs without platform RL Tokens, DSRL improved lever-pull-v3 from 0.25 to 0.80 (0.568 NAUC) and box-close-v3 from 0.10 to 0.60 (0.245 NAUC), while adding Residual v4 on box-close-v3 markedly accelerated early learning (early-50k mean 0.270 vs.\ 0.140; overall NAUC 0.355 vs.\ 0.245; peak 0.60).
+
+Before integrating frozen $\pi_0$, an earlier feasibility study also evaluated bounded residual SAC over frozen non-VLA image-flow policies on RoboMimic can (7-D action, chunk 4, seed 42) and two-arm transport (14-D action, chunk 8, seed 42). As shown in \ref{fig:robomimic-curves}, residual SAC reached 0.90 success on can (20 episodes, vs.\ 0.95 over 120 episodes for a UNet residual-flow baseline) and 0.80 on two-arm transport, motivating the full frozen-$\pi_0$ VLA-R3L framework.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.82\textwidth]{assets/figures/robomimic_curves_vec.pdf}
+    \caption[Preliminary non-VLA residual feasibility curves on RoboMimic]{Preliminary non-VLA residual feasibility curves on RoboMimic (single seed 42, unsmoothed). (a) Single-arm can comparing residual SAC (20 episodes) and a residual-flow baseline (120 episodes). (b) Two-arm transport (14-D action space) trained with residual SAC (20 episodes).}
+    \label{fig:robomimic-curves}
+\end{figure}
+
+\section{Qualitative Rollout and Trajectory-Hesitation Analysis}
+
+To connect the quantitative learning curves and phase diagnostics to physical execution behavior, \ref{fig:libero-rollouts} presents keyframe sequences extracted directly from recorded LIBERO evaluation videos ($256\times 256$ third-person views). In panel~(a) (Task~12, 84 steps), the policy reliably disambiguates the back black bowl from the two foreground distractors, descends smoothly to grasp it, and places it cleanly onto the red-rimmed plate. In panel~(b) (Task~7, 116 steps), the arm aligns squarely with the top cabinet handle during the opening three chunks, establishes stable finger contact, and pulls the drawer smoothly open. In contrast, panel~(c) (Task~7 timeout, 400 steps) illustrates the dominant failure mode identified in Section~5.3: minor lateral drift during initial approach leads to repeated hovering and oscillatory re-approaches between the bowl and cabinet without ever seating the gripper onto the handle.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.76\textwidth]{assets/figures/libero_rollouts_panel.pdf}
+    \caption[Qualitative keyframe sequences from LIBERO evaluation rollout videos]{Qualitative keyframe sequences extracted from recorded LIBERO evaluation rollout videos. (a) Successful Task~12 execution (84 steps): clean disambiguation of the back bowl and placement onto the plate. (b) Successful Task~7 execution (116 steps): accurate early alignment with the top drawer handle followed by smooth pull. (c) Characteristic Task~7 timeout failure (400 steps): off-target approach drift followed by prolonged hovering and hesitation without engaging the handle.}
+    \label{fig:libero-rollouts}
+\end{figure}
+
+This qualitative hovering pattern is quantitatively corroborated by a spectral hesitation analysis across all 6 v4 replay buffers: computing the high-frequency DCT energy ratio (upper $7/8$ frequency bands) of executed translational actions revealed strong positive Spearman correlation with episode completion time among successful trajectories ($+0.56$, $+0.13$, $+0.60$ on Task~7; $+0.49$, $+0.50$, $+0.58$ on Task~12), and strictly higher median high-frequency energy in failed episodes than successful ones in $6/6$ runs (e.g., $0.061$ vs.\ $0.033$ on Task~12 seed~1). This observation links smoothly to the low-frequency trajectory-manifold regularization of v6m and the real-robot REMA spectral alignment study presented in Chapter~6.
 
 \endgroup

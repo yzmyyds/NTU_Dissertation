@@ -3,14 +3,16 @@
 \begingroup
 \justifying
 \setlength{\parindent}{0pt}
-\setstretch{2}
-\setlength{\parskip}{0.5\baselineskip}
+\setstretch{1.5}
+\setlength{\parskip}{0.35\baselineskip}
 
-Adapting pretrained vision-language-action (VLA) models to contact-rich manipulation remains challenging. This dissertation investigates residual reinforcement learning (RL) as a potential adaptation mechanism. It reproduces a DSRL-$\pi_0$ baseline with frozen $\pi_0$ on LIBERO and evaluates R3L, a soft actor-critic (SAC) residual policy, on RoboMimic can and transport. R3L uses a frozen image-based flow policy without a VLA; residual SAC with $\pi_0$ has not yet been evaluated. Separately, the dissertation reports the author's contribution to FR3 human-in-the-loop experiments in the collaborative REMA study \cite{guo2026rema}.
+Adapting frozen vision-language-action (VLA) models to contact-rich manipulation remains challenging: behavior cloning suffers from distribution shift, full-parameter online reinforcement learning (RL) is costly, and single-interface adaptation struggles when both global mode selection and local precision matter. This dissertation presents VLA-R3L (Reinforcement, Residual, and Representation Learning), unifying latent-noise Diffusion Steering via Reinforcement Learning (DSRL), bounded action-space residuals, and frozen RL Token representations over frozen $\pi_0$.
 
-The DSRL run summary records a success rate of 1.0 at logged step 500,000 and separately reports 493,319 environment steps. On can, the last recorded success rates are 0.9 for R3L and 0.95 for a DICE-RL-style residual-flow baseline; on transport, R3L records 0.8. These single-seed evaluations use different episode counts and do not establish a controlled ranking. Across REMA's real-robot experiments, the reported intervention rates are 60.8\% for HIL-SERL and 29.9\% for REMA, with autonomous success rates of 62.5\% and 80.6\%, respectively \cite{guo2026rema}. These results do not evaluate R3L on a real robot. Future work includes combining residual learning with frozen $\pi_0$ and validating reflective arbitration.
+Factorizing $\pi_0$ into one PaliGemma prefix pass and cached key--value suffix decoder compresses $816\times 2048$ prefix states into a 256-D frozen RL Token shared by both learners at zero extra vision-language cost ($3{,}300\times$ replay reduction). On 3-seed LIBERO ablations (zero-shot $\pi_0$: 5\%--10\%), stabilized residuals (v2) raise curve-mean success (NAUC) over DSRL on all four tasks (12/12 positive gains, mean +0.13); adding RL Tokens lifts Task 12 NAUC from 0.212 to 0.712 (91.7\% final) and Task 7 final success from 0.600 to 0.917 (v3), far exceeding 4096-D pooling (0.129). Mechanistic diagnostics resolve premature gate collapse, prove scalar gates redundant, and localize residual gains to pre-contact approach ($p<0.001$ on Task 7; $p=0.013$ on Task 12).
 
-\vspace{0.5\baselineskip}
-\noindent\textbf{Keywords:} vision-language-action models; residual reinforcement learning; behavior cloning; contact-rich manipulation; dynamics out-of-distribution; sim-to-real transfer
+To remove decoupled-critic interference, VLA-R3L v6/v6m pairs a unified 10-Q action critic $Q_A$ (distilled into the noise critic $Q_W$ over cached-prefix candidates without backpropagating through $\pi_0$) with differentiable 60-step chunk-wise discrete cosine transform (DCT) success-manifold alignment. On 50-episode same-start forks, v6m restores +0.19 paired gain on Task 12 seed 4 and lifts full success from 0.67 (v6) to 0.78 (0.80 at 40k). Verified PyTorch-to-JAX $\pi_0$ conversion establishes LIBERO-Plus and Meta-World pipelines alongside RoboMimic tests, while collaborative Franka Research 3 REMA experiments cut human intervention from 60.8\% to 29.9\% and raise autonomous success from 62.5\% to 80.6\%.
+
+\vspace{0.2\baselineskip}
+\noindent\textbf{Keywords:} VLA; $\pi_0$; diffusion steering; residual RL; RL Token; success manifold
 
 \endgroup
