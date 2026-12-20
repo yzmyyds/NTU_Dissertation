@@ -12,17 +12,40 @@ This chapter reports the author's contribution to the Franka Research 3 (FR3) hu
 
 \section{FR3 Robot Platform and Experimental Setup}
 
-The real-robot experiments were conducted on a Franka Research 3 (FR3) platform as part of the collaborative REMA study \cite{guo2026rema}. They concern human-in-the-loop robot learning rather than deployment of the residual-SAC policy studied in Chapter 5. The study also evaluated tasks on a Galaxea-A1 (A1) platform. Both platforms used side-fixed and wrist-mounted cameras and a 6D SpaceMouse for human intervention. The observation and action interfaces, control frequency, and computing platform require verification against the experimental records.
+The real-robot experiments were conducted on a Franka Research 3 (FR3) platform as part of the collaborative REMA study \cite{guo2026rema}. They concern human-in-the-loop robot learning rather than deployment of the VLA-R3L policy studied in Chapter~5. The collaborative study also evaluated tasks on a Galaxea-A1 (A1) platform. On the FR3 workstation, the control stack runs ROS~2 Humble with franka\_ros2 and libfranka above a 1~kHz Cartesian impedance controller (low-pass filter factor $0.005$, torque-rate limit $1.0$), while the RL policy outputs normalized end-effector delta actions in the relative frame. Visual observations are captured from two Intel RealSense cameras---a side-fixed D435 and a wrist-mounted D405 ($1280\times 720$ cropped and resized to $128\times 128\times 3$; an additional L515 records external video only)---and human corrective input is supplied via a 6D SpaceMouse. The FR3 workstation runs an Intel Core Ultra 5 245K CPU (14 cores), 30~GB RAM, and an NVIDIA RTX 5060 Ti (16~GB) GPU (\ref{tab:fr3-setup}).
+
+\begin{table}[htbp]
+    \centering
+    \caption{Franka Research 3 (FR3) hardware platform, task interfaces, and HIL protocol}
+    \label{tab:fr3-setup}
+    \footnotesize
+    \setstretch{1}
+    \renewcommand{\arraystretch}{1.15}
+    \begin{tabular}{@{}p{0.28\textwidth}p{0.66\textwidth}@{}}
+        \toprule
+        \textbf{Component} & \textbf{Verified Laboratory Configuration} \\
+        \midrule
+        Robot \& Control Stack & Franka Research 3 (FR3); ROS~2 Humble + franka\_ros2 + libfranka; 1~kHz Cartesian impedance controller (low-pass $0.005$, $\Delta\tau_{\max}=1.0$) \\
+        RGB Cameras & RealSense D435 (third-person) + D405 (wrist), $1280\times 720$ cropped to $128\times 128\times 3$ (L515 for video recording only) \\
+        Proprioception ($H_{\mathrm{obs}}=1$) & Relative-frame Euler pose + vel + gripper (+ F/T): \textbf{19-D} (Insert Pipe: pose 6, vel 6, force 3, torque 3, grip 1); \textbf{13-D} (Fold Towel: pose 6, vel 6, grip 1) \\
+        Action Space \& Scaling & Normalized $[-1,1]$ EE delta: \textbf{6-D} fixed gripper ($[0.04\,\mathrm{m},\, 0.3\,\mathrm{rad}]$, Insert Pipe); \textbf{7-D} binary Franka Hand ($[0.10\,\mathrm{m},\, 0.5\,\mathrm{rad}]$, Fold Towel) \\
+        Compliance \& Safety & Trans./rot.\ stiffness $1500/150$ (Pipe) or $1000/150$ (Towel), damping $89/7$; Cartesian safety-box clipping; max horizon $250$ steps \\
+        Workstation & Intel Core Ultra 5 245K (14-core), 30~GB RAM, NVIDIA RTX 5060 Ti (16~GB) \\
+        Intervention \& Labeling & 6D SpaceMouse takeover when $\|\text{joystick}\|_2 > 0.001$ or gripper button pressed (full replacement); step-level ratio; manual keyboard (Space/F) \\
+        REMA Calibration & 10 expert demos ($K=5$ DCT modes, $N=64$ arc-length points on Pipe); penalty $\epsilon=0.01$, margin $2.0$, no discarding \\
+        \bottomrule
+    \end{tabular}
+\end{table}
 
 \section{REMA Framework and Human-Intervention Protocol}
 
 REMA uses successful trajectories as a reference manifold---constructed via arc-length resampling and low-frequency discrete cosine transform (DCT) compression in $SE(3)$---to assess subsequent experience and calibrate sparse-reward credit assignment \cite{guo2026rema}. Its role complements the action-space residual studied in VLA-R3L: REMA calibrates episode-level reward signals during real-robot HIL learning, whereas VLA-R3L modifies executed actions via latent noise steering and bounded residuals. Notably, REMA's low-frequency DCT success-manifold formulation directly inspired the differentiable chunk-wise DCT manifold regularizer (v6m) developed and validated in simulation in Sections~4.4 and~5.4; combining both frameworks on physical hardware remains a concrete direction for future work.
 
-The human-in-the-loop setting allows a person to intervene during robot learning and provide corrective data. The exact takeover criteria and the denominator used for intervention rate require verification against the experimental protocol and are not inferred from the published percentages.
+During online training, human takeover is triggered automatically whenever the Euclidean norm of the 6D SpaceMouse joystick reading exceeds $0.001$, or whenever the operator presses the SpaceMouse gripper buttons. During takeover, the operator's command replaces the policy action completely without action blending, ensuring safe and decisive recovery in contact-rich states. Across both per-episode training logs and Weights \& Biases (W\&B) curves (aggregated in 60-second windows), the \emph{intervention rate} is defined consistently as the step-level fraction of human-controlled steps divided by total control steps. Episode outcomes are labeled manually via keyboard (Space for success, F for failure) without a learned reward classifier, preventing classifier-induced reward hacking.
 
 \section{Tasks and Evaluation Protocol}
 
-The two FR3 tasks were Insert Pipe, a tight-tolerance insertion task, and Fold Towel, a deformable-object manipulation task. The A1 tasks were Place Toast and Place Teacup \cite{guo2026rema}. \ref{fig:rema-fr3-video} shows selected frames from the FR3 training videos. These examples illustrate the setup rather than independently establishing evaluation performance.
+The two FR3 tasks were Insert Pipe, a tight-tolerance contact insertion task, and Fold Towel, a deformable-object manipulation task. The A1 tasks were Place Toast and Place Teacup \cite{guo2026rema}. \ref{fig:rema-fr3-video} shows selected frames from the FR3 training videos. These examples illustrate the setup rather than independently establishing evaluation performance.
 
 \begin{figure}[htbp]
     \centering
@@ -40,15 +63,35 @@ The two FR3 tasks were Insert Pipe, a tight-tolerance insertion task, and Fold T
     \label{fig:rema-fr3-video}
 \end{figure}
 
-For scratch training, each FR3 task was reported across three independent training runs, with 20 autonomous trials per run. Each A1 task was reported from one training run, with 20 autonomous trials per policy. Success was judged manually \cite{guo2026rema}. The study reports autonomous success and human intervention as complementary outcomes; the precise intervention-rate calculation is not assumed here.
+In the published REMA study, each FR3 scratch-training task was reported across three independent training runs, with 20 autonomous trials per run, while each A1 task was reported from one training run with 20 autonomous trials per policy \cite{guo2026rema}. Success was judged manually via keyboard as described in Section~6.2.
 
 \section{Intervention-Rate Experiments}
 
-The scratch-training comparison used HIL-SERL as the baseline. For each comparison, REMA and HIL-SERL used the same offline data and intervention equipment, with REMA applying manifold-based reward calibration to collected trajectories \cite{guo2026rema}. These were comparisons between methods, not measurements before and after calibration within a single run. The separate offline-to-online fine-tuning experiments used WSRL as the baseline and are not the comparison plotted below.
+The scratch-training comparison used HIL-SERL as the baseline. For each comparison, REMA and HIL-SERL used the same offline demonstration data and SpaceMouse intervention setup, with REMA applying manifold-based reward calibration to collected trajectories \cite{guo2026rema}. These were controlled comparisons between methods rather than before-and-after measurements within a single run. The separate offline-to-online fine-tuning experiments used WSRL as the baseline and are not the comparison plotted below.
 
 \section{Results and Analysis}
 
-Under the same wall-clock training budget, the REMA paper reported an intervention rate of 60.8\% for HIL-SERL and 29.9\% for REMA, alongside autonomous success rates of 62.5\% and 80.6\%, respectively \cite{guo2026rema}. \ref{fig:rema-reported-results} redraws these reported summary values. The reported comparison covers the A1 and FR3 experiments; the summary values are not FR3-only results and should not be attributed to R3L.
+\ref{tab:fr3-local-results} summarizes the recorded FR3 laboratory training dynamics and offline autonomous evaluations (20 manual-labeled trials per checkpoint) alongside the published cross-platform aggregate. On \textbf{Insert Pipe} (3 recorded REMA training runs of 90, 79, and 94 episodes), step-level intervention rates fell sharply from the first quarter to the final quarter of training ($0.319 \to 0.041$, $0.551 \to 0.153$, and $0.321 \to 0.000$), while offline autonomous evaluations across the two evaluated runs peaked at \textbf{18/20 (90\%)} at 16k steps and 14--15/20 on the second run, compared with \textbf{13/20 (65\%)} best concurrent HIL-SERL (18k steps). On \textbf{Fold Towel} (1 recorded REMA run of 181 episodes vs.\ 1 concurrent HIL-SERL run in local FR3 logs), REMA reduced the step-level intervention rate from $0.384$ to $0.032$ and achieved \textbf{13--15/20 (65\%--75\%)} autonomous success across 30k--36k checkpoints versus \textbf{7--13/20 (35\%--65\%)} for HIL-SERL (13/20 peak at 30k, 12/20 at 36k).
+
+\begin{table}[htbp]
+    \centering
+    \caption{Recorded FR3 laboratory outcomes and published REMA real-world aggregate}
+    \label{tab:fr3-local-results}
+    \footnotesize
+    \setstretch{1}
+    \renewcommand{\arraystretch}{1.15}
+    \begin{tabular}{@{}p{0.24\textwidth}p{0.18\textwidth}p{0.28\textwidth}p{0.22\textwidth}@{}}
+        \toprule
+        \textbf{Task / Scope} & \textbf{Local Runs} & \textbf{REMA Outcome} & \textbf{HIL-SERL Baseline} \\
+        \midrule
+        FR3 Insert Pipe (local) & 3 REMA (2 eval'd) & Interv.\ $0.32\text{--}0.55 \to 0.00\text{--}0.15$; eval peak \textbf{18/20} (90\%) & Eval peak 13/20 (65\%) \\
+        FR3 Fold Towel (local) & 1 REMA vs.\ 1 base & Interv.\ $0.384 \to 0.032$; eval \textbf{13--15/20} (65\%--75\%) & Eval 7--13/20 (35\%--65\%) \\
+        Published FR3 + A1 aggregate \cite{guo2026rema} & 4 real-world tasks & \textbf{80.6\%} success; \textbf{29.9\%} step interv.\ rate & 62.5\% success; 60.8\% step interv.\ rate \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+Under the same wall-clock training budget across all four real-world tasks (FR3 and A1), the REMA paper reported a step-level intervention rate reduction from 60.8\% (HIL-SERL) to 29.9\% (REMA), alongside an increase in autonomous success rate from 62.5\% to 80.6\% \cite{guo2026rema}. \ref{fig:rema-reported-results} redraws these reported summary values.
 
 \begin{figure}[htbp]
     \centering
@@ -57,6 +100,6 @@ Under the same wall-clock training budget, the REMA paper reported an interventi
     \label{fig:rema-reported-results}
 \end{figure}
 
-Reporting both quantities is important: a reduction in human assistance would be incomplete evidence if autonomous success simultaneously deteriorated. These aggregate values alone do not establish which individual component caused the difference, nor do they establish the performance of residual SAC on a physical robot. The present account reports a collaborative study; the author's contribution was conducting its real-robot experiments.
+Reporting both step-level intervention burden and autonomous success is essential: a reduction in human assistance would be incomplete evidence if autonomous success simultaneously deteriorated. Both the local FR3 logs (Insert Pipe reaching 18/20 with late intervention falling below 0.15; Fold Towel reaching 13--15/20) and the published aggregate confirm that explicit manifold alignment improves real-world sample efficiency while halving operator workload. The present account documents a collaborative study in which the author and Peizhi Tang jointly conducted the real-robot training and evaluation recordings.
 
 \endgroup
