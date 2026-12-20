@@ -45,7 +45,7 @@ The experimental scope is stated explicitly in \ref{tab:scope} to distinguish co
         VLA-R3L on frozen $\pi_0$ (LIBERO-90 / 10) & Completed 3-seed ablations across DSRL, stabilized residuals, RL Token / Pooled / DCT representations, and approach shaping \\
         Mechanistic analysis & Completed paired phase-wise ablation (approach vs.\ contact/pull) and gate-redundancy evaluation \\
         Unified critic (v6) \& DCT manifold (v6m) & Completed 4-trunk same-start forked evaluations (t7 s6/s7, t12 s4/s5; v6m mean 0.838) \\
-        Cross-benchmark evaluation & Completed multi-seed Meta-World MT50 (4 tasks, 50 runs) and LIBERO-Plus OOD (6 tasks, 35 runs) \\
+        Cross-benchmark evaluation & Completed multi-seed Meta-World MT50 (4 tasks, 60 runs) and LIBERO-Plus OOD (6 tasks, 36 runs) \\
         Preliminary RoboMimic residual study & Completed single-seed feasibility runs on can and transport (frozen non-VLA image flow) \\
         FR3 real-robot HIL experiments & Completed collaborative REMA study \cite{guo2026rema} (separate from simulation-only VLA-R3L evaluation) \\
         Excluded / future work & Full VLA weight fine-tuning, explicit generative world models, and physical-robot deployment of VLA-R3L \\
@@ -58,7 +58,7 @@ Within these boundaries, the dissertation makes four main contributions:
     \item \textbf{The VLA-R3L Framework with Zero-Overhead RL Token Sharing:} A prefix--suffix split of frozen $\pi_0$ that supplies compact 256-D RL Token representations simultaneously to DSRL noise steering and bounded action-space residual actors at zero extra VLM prefix cost ($3{,}300\times$ replay memory reduction), achieving up to $91.7\%$ final success on hard LIBERO tasks where zero-shot $\pi_0$ scores $5\%\text{--}10\%$.
     \item \textbf{Mechanistic Insights into Dual-Space VLA-RL:} Empirical resolution of premature gate collapse under visual features, paired proof that learned scalar gating is redundant, and phase-wise evidence that residual gains concentrate in pre-contact approach ($p<0.001$ on Task~7; $p=0.013$ on Task~12).
     \item \textbf{Unified Action-Space Critic (v6) and Differentiable Chunk-Wise DCT Success Manifold (v6m):} A noise-distilled 10-Q action critic coupled with an online 60-step DCT-II trajectory-manifold regularizer inspired by REMA, verified across four completed same-start forks (v6m achieving 0.838 mean success and $+0.160$ mean paired gain, passing the pre-registered 3/4 gate).
-    \item \textbf{Cross-Benchmark Multi-Seed Validation and FR3 REMA Real-Robot Study:} Verified PyTorch-to-JAX $\pi_0$ conversion and multi-seed cross-benchmark evaluations on four Meta-World MT50 tasks (v6 lifting mean NAUC from 0.375 to 0.480) and six LIBERO-Plus OOD perturbation tasks (step-0 residual activation beating DSRL on 5/6 tasks), together with documentation of the author's FR3 real-robot experiments in REMA \cite{guo2026rema}.
+    \item \textbf{Cross-Benchmark Multi-Seed Validation and FR3 REMA Real-Robot Study:} Verified PyTorch-to-JAX $\pi_0$ conversion and multi-seed cross-benchmark evaluations on four Meta-World MT50 tasks (v6 lifting mean NAUC from 0.375 to 0.480, and adding a frozen platform RL Token reaching 0.570 NAUC and 72.1\% final success) and six LIBERO-Plus OOD perturbation tasks (step-0 residual activation beating DSRL on 5/6 tasks), together with documentation of the author's FR3 real-robot experiments in REMA \cite{guo2026rema}.
 \end{enumerate}
 
 \section{Dissertation Organisation}

@@ -162,7 +162,7 @@ As shown in \ref{tab:libero-ablation} and \ref{fig:libero-learning-curves}, addi
 
 \subsection{Cross-Benchmark Validation: Meta-World MT50 and LIBERO-Plus OOD}
 
-To evaluate generalization beyond standard LIBERO-90 without task-specific RL Tokens, VLA-R3L was tested on two additional benchmark suites (all 100k updates, 20 evaluation episodes per checkpoint): (i) four \textbf{Meta-World MT50} tasks (basketball, box-close, lever-pull, stick-push; $H=5$, 4-D actions) using verified RLinf PyTorch-to-JAX $\pi_0$-SFT weights (reproducing 51.8\% vs.\ 51.2\% on LIBERO-Long and 48.7\% vs.\ 50.8\% on MT50), and (ii) six \textbf{LIBERO-Plus} out-of-distribution (OOD) perturbation tasks spanning camera viewpoint (t788, t948, t903), robot initial-state (t662, t634), and language shifts (t1264), where zero-shot $\pi_0$ degrades to 12\%--30\%. \ref{tab:cross-benchmark} and \ref{fig:cross-benchmark} summarize the completed multi-seed results.
+To evaluate generalization beyond standard LIBERO-90, VLA-R3L was tested on two additional benchmark suites (all 100k updates, 20 evaluation episodes per checkpoint): (i) four \textbf{Meta-World MT50} tasks (basketball, box-close, lever-pull, stick-push; $H=5$, 4-D actions) using verified RLinf PyTorch-to-JAX $\pi_0$-SFT weights (reproducing 51.8\% vs.\ 51.2\% on LIBERO-Long and 48.7\% vs.\ 50.8\% on MT50), evaluated both without RL Tokens and with a single frozen platform-level Meta-World RL Token; and (ii) six \textbf{LIBERO-Plus} out-of-distribution (OOD) perturbation tasks spanning camera viewpoint (t788, t948, t903), robot initial-state (t662, t634), and language shifts (t1264), where zero-shot $\pi_0$ degrades to 12\%--30\%. \ref{tab:cross-benchmark} and \ref{fig:cross-benchmark} summarize the completed multi-seed results.
 
 \begin{table}[htbp]
     \centering
@@ -176,18 +176,19 @@ To evaluate generalization beyond standard LIBERO-90 without task-specific RL To
         \toprule
         \textbf{Suite} & \textbf{Method} & \textbf{Runs} & \textbf{NAUC} & \textbf{Final} & \textbf{Paired} \\
         \midrule
-        \multirow{6}{*}{Meta-World}
+        \multirow{7}{*}{Meta-World}
           & DSRL (baseline) & 12 (4/4) & 0.375 & 0.537 & -- \\
           & DSRL + Res v2 (gated) & 12 (4/4) & 0.377 & 0.479 & $+0.012$ \\
           & DSRL + Res v4 (decoupled) & 7 (4/4) & 0.357 & 0.565 & $-0.004$ \\
-          & VLA-R3L v6 (unified $Q_A$, step-0) & 6 (4/4) & \textbf{0.480} & 0.525 & \textbf{+0.017} \\
+          & VLA-R3L v6 (unified $Q_A$, step-0) & 6 (4/4) & 0.480 & 0.525 & \textbf{+0.017} \\
           & VLA-R3L v6 + Noise Gate (C) & 6 (4/4) & 0.437 & 0.575 & $-0.015$ \\
-          & VLA-R3L v6 + Budget (D) & 7 (4/4) & 0.457 & \textbf{0.600} & $-0.004$ \\
+          & VLA-R3L v6 + Budget (D) & 7 (4/4) & 0.457 & 0.600 & $-0.004$ \\
+          & VLA-R3L v6 + Platform RL Token & 10 (4/4) & \textbf{0.570} & \textbf{0.721} & $+0.008$ \\
         \midrule
         \multirow{3}{*}{LIBERO-Plus}
           & DSRL (baseline, 3 seeds) & 18 (6/6) & 0.158 & 0.275 & -- \\
           & DSRL + Res v4 (SR $\ge 0.30$) & 4 (4/6) & 0.149 & 0.337 & $-0.002$ \\
-          & Step-0 Residual (B0, 2--3 seeds) & 13 (6/6) & \textbf{0.202} & \textbf{0.313} & \textbf{+0.057} \\
+          & Step-0 Residual (B0, 2--3 seeds) & 14 (6/6) & \textbf{0.194} & 0.299 & \textbf{+0.055} \\
         \bottomrule
     \end{tabular}
 \end{table}
@@ -195,11 +196,11 @@ To evaluate generalization beyond standard LIBERO-90 without task-specific RL To
 \begin{figure}[htbp]
     \centering
     \includegraphics[width=0.84\textwidth]{assets/figures/cross_benchmark_results.pdf}
-    \caption[Cross-benchmark evaluation on Meta-World MT50 and LIBERO-Plus OOD]{Cross-benchmark multi-seed results without task-specific RL Tokens. (a) On Meta-World MT50 (4 tasks), decoupled residuals (v2, v4) match vanilla DSRL (0.357--0.377 NAUC), whereas the unified 10-Q action critic (v6) lifts mean NAUC to 0.480 ($+10.5$ pp) and dispersion-budgeted v6 reaches 60.0\% mean final success. (b) On LIBERO-Plus (6 OOD perturbation tasks), step-0 residual activation (B0) outperforms DSRL on 5/6 tasks (mean NAUC $0.158 \to 0.202$, 6/6 tasks with positive paired residual gains).}
+    \caption[Cross-benchmark evaluation on Meta-World MT50 and LIBERO-Plus OOD]{Cross-benchmark multi-seed results on Meta-World MT50 and LIBERO-Plus OOD. (a) On Meta-World MT50 (4 tasks), decoupled residuals (v2, v4) match vanilla DSRL (0.357--0.377 NAUC), the unified 10-Q action critic (v6) lifts mean NAUC to 0.480 ($+10.5$ pp), and adding the frozen platform RL Token (v6+RLTok) pushes mean NAUC to 0.570 ($+19.5$ pp) and mean final success to 72.1\%. (b) On LIBERO-Plus (6 OOD perturbation tasks), step-0 residual activation (B0) outperforms DSRL on 5/6 tasks (mean NAUC $0.158 \to 0.194$, 6/6 tasks with positive paired residual gains).}
     \label{fig:cross-benchmark}
 \end{figure}
 
-Two important cross-benchmark findings emerge: (i) on \textbf{Meta-World MT50}, decoupled critics (v2: 0.377 NAUC; v4: 0.357 NAUC) offer no average gain over DSRL (0.375), whereas the unified 10-Q action critic with step-0 residual activation (v6) boosts mean NAUC by $+10.5$ percentage points to \textbf{0.480} (winning on basketball 0.427 vs.\ 0.314, lever-pull 0.689 vs.\ 0.552, and stick-push 0.509 vs.\ 0.335), while adding $\pi_0$-dispersion budgeting reaches the highest mean final success (\textbf{0.600} vs.\ 0.537); and (ii) on \textbf{LIBERO-Plus OOD}, threshold-gated activation ($\mathrm{SR}_{20} \ge 0.30$) fails to trigger on low-baseline perturbations (0/10 active evals on t788 and t662; 1/10 on t1264), reducing v4 to plain DSRL (0.149 vs.\ 0.158 NAUC). Enabling residuals from step~0 (B0) resolves this bottleneck, outperforming DSRL on 5/6 OOD tasks (mean NAUC $0.158 \to \textbf{0.202}$, final $0.275 \to \textbf{0.313}$, with 6/6 tasks showing positive paired residual gains averaging $+0.057$, led by t1264 language shift $0.165 \to 0.282$, t903 camera shift $0.294 \to 0.373$, and t634 initial-state shift $0.059 \to 0.195$).
+Two important cross-benchmark findings emerge: (i) on \textbf{Meta-World MT50}, decoupled critics (v2: 0.377 NAUC; v4: 0.357 NAUC) offer no average gain over DSRL (0.375), whereas the unified 10-Q action critic with step-0 residual activation (v6) boosts mean NAUC by $+10.5$ percentage points to 0.480 (winning on basketball 0.427 vs.\ 0.314, lever-pull 0.689 vs.\ 0.552, and stick-push 0.509 vs.\ 0.335). Adding the frozen platform-level Meta-World RL Token on top of v6 delivers a further dramatic leap to \textbf{0.570} mean NAUC ($+19.5$ pp over DSRL, $+9.0$ pp over unconditioned v6) and \textbf{0.721} mean final success ($+18.4$ pp over DSRL), reaching 0.615 / 76.7\% on basketball (3 seeds), 0.608 / 76.7\% on box-close (3 seeds), and 0.732 / 100.0\% on lever-pull (2 seeds), while stick-push (0.325 vs.\ 0.509 for unconditioned v6) remains the sole outlier; and (ii) on \textbf{LIBERO-Plus OOD}, threshold-gated activation ($\mathrm{SR}_{20} \ge 0.30$) fails to trigger on low-baseline perturbations (0/10 active evals on t788 and t662; 1/10 on t1264), reducing v4 to plain DSRL (0.149 vs.\ 0.158 NAUC). Enabling residuals from step~0 (B0) resolves this bottleneck, outperforming DSRL on 5/6 OOD tasks (mean NAUC $0.158 \to \textbf{0.194}$, final $0.275 \to 0.299$, with 6/6 tasks showing positive paired residual gains averaging $+0.055$, led by t1264 language shift $0.165 \to 0.282$, t903 camera shift $0.294 \to 0.373$, and t634 initial-state shift $0.059 \to 0.145$ across 3 seeds). Preliminary Stage-2 seed-0 runs of unified v6 on LIBERO-Plus show further promise on viewpoint shift (t788: 0.205 NAUC / 35.0\% final vs.\ 0.052 / 13.3\% for DSRL) and language shift (t1264: 0.273 / 45.0\%), whereas offline diagnostic checks confirmed that scarce early successes (10--33 episodes) prevent reliable online chunk-manifold reward shaping on LIBERO-Plus (0/9 valid runs passing Spearman $\ge 0.20$).
 
 \subsection{Preliminary Non-VLA Feasibility Study on RoboMimic}
 
