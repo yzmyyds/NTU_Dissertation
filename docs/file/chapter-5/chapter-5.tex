@@ -196,7 +196,7 @@ To evaluate generalization beyond standard LIBERO-90, VLA-R3L was tested on two 
 \begin{figure}[htbp]
     \centering
     \includegraphics[width=0.84\textwidth]{assets/figures/cross_benchmark_results.pdf}
-    \caption[Cross-benchmark evaluation on Meta-World MT50 and LIBERO-Plus OOD]{Cross-benchmark multi-seed results on Meta-World MT50 and LIBERO-Plus OOD. (a) On Meta-World MT50 (4 tasks), decoupled residuals (v2, v4) match vanilla DSRL (0.357--0.377 NAUC), the unified 10-Q action critic (v6) lifts mean NAUC to 0.480 ($+10.5$ pp), and adding the frozen platform RL Token (v6+RLTok) pushes mean NAUC to 0.570 ($+19.5$ pp) and mean final success to 72.1\%. (b) On LIBERO-Plus (6 OOD perturbation tasks), step-0 residual activation (B0) outperforms DSRL on 5/6 tasks (mean NAUC $0.158 \to 0.194$, 6/6 tasks with positive paired residual gains).}
+    \caption[Cross-benchmark multi-seed learning curves on Meta-World MT50 and LIBERO-Plus OOD]{Cross-benchmark multi-seed evaluation learning curves over 100k gradient updates (shaded bands denote $\pm 1$ standard error across runs). (a) On Meta-World MT50 (4-task macro-mean), decoupled residuals (v4) track vanilla DSRL, unified 10-Q action-critic distillation (v6) accelerates mid-training performance (0.480 NAUC), and adding the frozen platform RL Token (v6 + RL Token) achieves rapid, monotonic convergence to 72.1\% final success (0.570 NAUC). (b) On LIBERO-Plus (6-task OOD macro-mean), step-0 residual activation (B0 Full) stays consistently above both DSRL and its own paired residual-off base (B0 Base) throughout training.}
     \label{fig:cross-benchmark}
 \end{figure}
 
