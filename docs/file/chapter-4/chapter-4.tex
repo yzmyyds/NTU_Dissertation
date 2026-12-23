@@ -11,17 +11,17 @@
 
 \subsection{Problem Formulation}
 
-This chapter presents \textbf{VLA-R3L} (\textbf{R}einforcement, \textbf{R}esidual, and \textbf{R}epresentation Learning), a modular online reinforcement-learning framework for adapting a frozen pretrained vision-language-action (VLA) policy to precision and contact-rich manipulation tasks. The control problem is formulated as a finite-horizon partially observable Markov decision process (POMDP) operating at the action-chunk timescale. At each policy-query step $t$ (every $H$ environment steps, where $H=20$ in LIBERO and $H=5$ in Meta-World), the robot receives a multimodal observation $o_t = (I_t, s_t)$ together with a natural-language task instruction $\ell$, where $I_t$ denotes multi-view RGB camera observations and $s_t$ denotes low-dimensional proprioceptive state ($8$-D end-effector pose and gripper state in LIBERO; $4$-D state in Meta-World).
+This chapter presents \textbf{VLA-R3L} (\textbf{R}einforcement, \textbf{R}esidual, and \textbf{R}epresentation Learning), a unified online reinforcement-learning framework for adapting a frozen pretrained vision-language-action (VLA) policy to precision and contact-rich manipulation tasks. The control problem is formulated as a finite-horizon partially observable Markov decision process (POMDP) operating at the action-chunk timescale. At each policy-query step $t$ (every $H$ environment steps, where $H=20$ in LIBERO and $H=5$ in Meta-World), the robot receives a multimodal observation $o_t = (I_t, s_t)$ together with a natural-language task instruction $\ell$, where $I_t$ denotes multi-view RGB camera observations and $s_t$ denotes low-dimensional proprioceptive state ($8$-D end-effector pose and gripper state in LIBERO; $4$-D state in Meta-World).
 
 Let $\pi_0$ denote a frozen pretrained flow-matching VLA policy \cite{black2024pi0}. When queried with $(o_t, \ell)$ and an initial latent noise tensor $w_t$, $\pi_0$ decodes a nominal continuous action chunk $a_t^{\mathrm{base}} \in \mathbb{R}^{H \times d_a}$. Relying on $\pi_0$ with unguided standard Gaussian noise $w_t \sim \mathcal{N}(0, I)$ exposes two complementary limitations of behavior cloning (BC): (i) the generative action distribution may place substantial probability mass on suboptimal modes (e.g., grasping a distractor object or misaligning during approach), and (ii) even the highest-reward latent noise sample remains constrained to the support of the pretrained demonstration distribution. Updating $\pi_0$'s billion-scale weights directly via online RL is computationally expensive and risks catastrophic forgetting of general-purpose visuomotor priors.
 
-\subsection{The VLA-R3L Architecture}
+\subsection{The Final VLA-R3L Architecture}
 
-VLA-R3L resolves these limitations without modifying any weights of $\pi_0$ by coordinating three tightly coupled components:
+VLA-R3L resolves these limitations without modifying any weights of $\pi_0$ by coordinating three tightly coupled components under a single unified value function:
 \begin{enumerate}
-    \item \textbf{Reinforcement (R1, Latent-Space Steering):} A Soft Actor--Critic (SAC) noise policy $\pi_W(w_t \mid I_{64,t}, s_t, z_t)$ selects structured latent noise inputs $w_t \in [-1, 1]^{d_w}$ to steer the frozen flow-matching decoder toward high-return behavior modes within $\pi_0$'s pretrained manifold \cite{wagenmaker2025dsrl}.
-    \item \textbf{Residual (R2, Action-Space Refinement):} A lightweight, zero-initialized residual actor $\pi_{\mathrm{res}}(\Delta a_t^{\mathrm{cont}} \mid s_t, a_t^{\mathrm{base}}, z_t)$ predicts a bounded continuous correction added directly to the steered nominal action chunk, enabling fine spatial alignment and local deviations beyond $\pi_0$'s demonstration support.
-    \item \textbf{Representation (R3, Frozen RL Token):} A compact readout vector $z_t \in \mathbb{R}^{256}$ compressed from $\pi_0$'s internal PaliGemma vision-language prefix hidden states at zero additional VLM forward cost, replacing ``blind'' state-only residual inputs and weak pixel-from-scratch critic features with shared task-conditioned visual semantics \cite{pi2026rltoken}.
+    \item \textbf{Representation (Frozen RL Token):} A compact readout vector $z_t \in \mathbb{R}^{256}$ compressed from $\pi_0$'s internal PaliGemma vision-language prefix hidden states at zero additional VLM forward cost, supplying shared task-conditioned visual semantics to both actors and critics \cite{pi2026rltoken}.
+    \item \textbf{Dual-Space Policy (Latent Steering + Step-0 Bounded Residual):} A Soft Actor--Critic (SAC) noise policy $\pi_W(w_t \mid I_{64,t}, s_t, z_t)$ steers the frozen flow-matching decoder toward high-return modes within $\pi_0$'s pretrained manifold \cite{wagenmaker2025dsrl}, while a lightweight, zero-initialized residual actor $\pi_{\mathrm{res}}(\Delta a_t^{\mathrm{cont}} \mid s_t, a_t^{\mathrm{base}}, z_t)$ adds a bounded continuous correction active from step~0 to achieve fine spatial alignment beyond $\pi_0$'s demonstration support.
+    \item \textbf{Unified Action-Space Critic ($Q_A \to Q_W$):} A single 10-Q visual-and-token action critic $Q_A(o_t, a_t^{\mathrm{final}})$ trained on executed final chunks directly optimizes $\pi_{\mathrm{res}}$ and distills into the noise critic $Q_W(o_t, w_k)$ over cached-prefix candidate noises, aligning both learners to the exact same value landscape without backpropagating through $\pi_0$.
 \end{enumerate}
 
 At each query step $t$, the executed action chunk is composed as
@@ -33,18 +33,18 @@ At each query step $t$, the executed action chunk is composed as
     a_t^{\mathrm{base}} = \pi_0\!\left(o_t, \ell, w_t\right),
     \label{eq:r3l-action}
 \end{equation}
-where $\Delta a_t^{\mathrm{cont}} = \epsilon(t)\,\tanh(\tilde{\Delta a}_t)$ applies a bounded correction exclusively to the continuous end-effector motion dimensions (6-D translation and rotation in LIBERO; 3-D translation in Meta-World), while the gripper channel is explicitly masked ($\mathbf{0}_{\mathrm{grip}}$) to prevent spurious early grasp releases. In earlier versions (v1--v3), an additional learned scalar gate $\alpha_t \in [0, 1]$ multiplied the residual mean; following the empirical gate-collapse and gate-redundancy audits documented in Sections~4.3 and~5.3, the scalar gate was removed from v4 onward. \ref{fig:r3l-architecture} illustrates the end-to-end VLA-R3L dataflow and training pathways, and \ref{tab:r3l-components} summarizes each module's interface and status.
+where $\Delta a_t^{\mathrm{cont}} = \epsilon(t)\,\tanh(\tilde{\Delta a}_t)$ applies a bounded correction exclusively to the continuous end-effector motion dimensions (6-D translation and rotation in LIBERO; 3-D translation in Meta-World), while the gripper channel is explicitly masked ($\mathbf{0}_{\mathrm{grip}}$) to prevent spurious grasp releases. \ref{fig:r3l-architecture} illustrates the end-to-end VLA-R3L dataflow, and \ref{tab:r3l-components} summarizes each module's interface and trainable status.
 
 \begin{figure}[htbp]
     \centering
     \includegraphics[width=0.90\textwidth]{assets/figures/vla_r3l_architecture.pdf}
-    \caption[Overview of the VLA-R3L framework architecture]{Overview of the VLA-R3L architecture. In Stage~01, frozen $\pi_0$ runs a single PaliGemma prefix pass whose hidden states are compressed into a shared 256-D frozen RL Token $z_t$ alongside a reusable key--value cache. In Stage~02, DSRL steers $\pi_0$'s latent noise $w_t$ to decode a nominal chunk $a_t^{\mathrm{base}}$, while a zero-initialized bounded residual module $\pi_{\mathrm{res}}$ predicts a continuous refinement $\Delta a_t$. In Stage~03, the composed chunk $a_t^{\mathrm{final}}$ is executed and transitions feed a unified off-policy critic ($Q_A \to Q_W$) and chunk-wise DCT success manifold without backpropagating through $\pi_0$.}
+    \caption[Overview of the VLA-R3L framework architecture]{Overview of the final VLA-R3L architecture. In Stage~01, frozen $\pi_0$ runs a single PaliGemma prefix pass whose hidden states are compressed into a shared 256-D frozen RL Token $z_t$ alongside a reusable key--value cache. In Stage~02, DSRL steers $\pi_0$'s latent noise $w_t$ to decode a nominal chunk $a_t^{\mathrm{base}}$, while a zero-initialized bounded residual module $\pi_{\mathrm{res}}$ predicts a continuous refinement $\Delta a_t$. In Stage~03, the composed chunk $a_t^{\mathrm{final}}$ is executed and transitions feed a unified off-policy critic ($Q_A \to Q_W$) without backpropagating through $\pi_0$ (with optional DCT manifold regularization evaluated in Chapter~5).}
     \label{fig:r3l-architecture}
 \end{figure}
 
 \begin{table}[htbp]
     \centering
-    \caption{VLA-R3L module interfaces, dimensions, and trainable status (LIBERO configuration)}
+    \caption{Final VLA-R3L module interfaces, dimensions, and trainable status (LIBERO configuration)}
     \label{tab:r3l-components}
     \small
     \setstretch{1}
@@ -55,54 +55,35 @@ where $\Delta a_t^{\mathrm{cont}} = \epsilon(t)\,\tanh(\tilde{\Delta a}_t)$ appl
         \midrule
         $\pi_0$ Prefix Encoder & $256{\times}256$ RGB views + prompt $\ell \to H_{\mathrm{prefix}} \in \mathbb{R}^{816\times 2048}$, KV & Frozen \\
         $\pi_0$ Action Expert & Cached KV + noise $w_t \to a_t^{\mathrm{base}} \in \mathbb{R}^{20\times 7}$ & Frozen \\
-        RL Token Encoder (R2) & Pooled prefix $(T{\le}96, 2048) \to z_t \in \mathbb{R}^{256}$ & Pretrained, then frozen \\
+        RL Token Encoder & Pooled prefix $(T{\le}96, 2048) \to z_t \in \mathbb{R}^{256}$ & Pretrained, then frozen \\
         DSRL Actor $\pi_W$ & $(I_{64\times 64}, s_t, z_t) \to w_t \in [-1,1]^{d_w}$ & Trainable (SAC) \\
         Residual Actor $\pi_{\mathrm{res}}$ & $(s_t, a_t^{\mathrm{base}}, z_t) \to \Delta a_t^{\mathrm{cont}} \in [-\epsilon, \epsilon]^{20\times 6}$ & Trainable (SAC) \\
-        Unified Critic $Q_A$ (v6) & $(I_{64\times 64}, s_t, z_t, a_t^{\mathrm{final}}) \to 10\text{-Q}$ values & Trainable (TD) \\
-        Noise Critic $Q_W$ (v6) & $(I_{64\times 64}, s_t, z_t, w_k) \to 10\text{-Q}$ values & Distilled from $Q_A$ \\
-        DCT Manifold (v6m) & 60-step path $\to \phi_{\mathrm{DCT}} \in \mathbb{R}^{24}$ (6 bins) & Online EMA fit \\
+        Unified Critic $Q_A$ & $(I_{64\times 64}, s_t, z_t, a_t^{\mathrm{final}}) \to 10\text{-Q}$ values & Trainable (TD) \\
+        Noise Critic $Q_W$ & $(I_{64\times 64}, s_t, z_t, w_k) \to 10\text{-Q}$ values & Distilled from $Q_A$ \\
         \bottomrule
     \end{tabular}
 \end{table}
 
-\section{Zero-Overhead VLA Representation and RL Token Bottleneck}
+\section{Zero-Overhead VLA Representation and Frozen RL Token}
 
 \subsection{Prefix--Suffix Factorization of Frozen $\pi_0$}
 
-Early ablation diagnostics (Section~5.2) revealed three structural bottlenecks when combining DSRL and residual RL without shared VLA representations: (i) the residual actor received only $8$-D proprioception and $a_t^{\mathrm{base}}$ (blind to scene geometry and distractor objects), (ii) the residual critic suffered from severe state aliasing and overestimation, and (iii) the DSRL pixel critic had to learn visual features from scratch using a small convolutional network over $64\times 64$ downsampled images.
+Naively pairing DSRL and residual RL without shared VLA representations leaves the residual actor ``blind'' to scene geometry (receiving only low-dimensional proprioception $s_t$ and $a_t^{\mathrm{base}}$) while forcing the DSRL critic to learn visual features from scratch over $64\times 64$ downsampled images.
 
-In standard openpi inference, $\pi_0$'s sample\_actions executes the PaliGemma VLM prefix once to populate the attention KV cache and discards the resulting prefix hidden states $H_{\mathrm{prefix}} \in \mathbb{R}^{816 \times 2048}$ (comprising $3\times 256$ SigLIP $16\times 16$ patch tokens and $48$ language tokens, with unused camera slots masked). Crucially, $H_{\mathrm{prefix}}$ depends exclusively on the observation and language prompt---it is strictly invariant to the flow-matching noise $w_t$. VLA-R3L exploits this property via a custom wrapper (Pi0RepPolicy) that splits inference into two JIT-compiled calls:
+In standard openpi inference, $\pi_0$ executes the PaliGemma VLM prefix once to populate the attention KV cache and discards the resulting prefix hidden states $H_{\mathrm{prefix}} \in \mathbb{R}^{816 \times 2048}$ (comprising $3\times 256$ SigLIP $16\times 16$ patch tokens and $48$ language tokens, with unused camera slots masked). Crucially, $H_{\mathrm{prefix}}$ depends exclusively on the observation and language prompt---it is strictly invariant to the flow-matching noise $w_t$. VLA-R3L exploits this property by splitting inference into two JIT-compiled calls:
 \begin{equation}
     (z_t,\; \mathrm{KV}_t) = \operatorname{encode}_{\pi_0}(o_t, \ell),
     \qquad
     a_t^{\mathrm{base}} = \operatorname{decode}_{\pi_0}(\mathrm{KV}_t, w_t).
     \label{eq:prefix-suffix-split}
 \end{equation}
-Because encode computes $z_t$ and caches $\mathrm{KV}_t$ before $\pi_W$ selects $w_t$, both the DSRL noise actor and the residual actor observe the current observation's multimodal semantics at \emph{zero additional VLM prefix-pass cost}, while verification tests confirm that decoded actions match the stock openpi implementation exactly. Moreover, storing raw $H_{\mathrm{prefix}}$ ($\approx 3.3$\,MB per step) in an off-policy replay buffer is memory-prohibitive; compressing $H_{\mathrm{prefix}}$ on-device into $z_t \in \mathbb{R}^{256}$ reduces replay storage to $\approx 1$\,KB per transition---a $3{,}300\times$ reduction.
+Because $\operatorname{encode}_{\pi_0}$ computes $z_t$ and caches $\mathrm{KV}_t$ before $\pi_W$ selects $w_t$, both the DSRL noise actor and the residual actor observe the current observation's multimodal semantics at \emph{zero additional VLM prefix-pass cost}, while verification tests confirm that decoded actions match stock openpi exactly. Moreover, storing raw $H_{\mathrm{prefix}}$ ($\approx 3.3$\,MB per step) in an off-policy replay buffer is memory-prohibitive; compressing $H_{\mathrm{prefix}}$ on-device into $z_t \in \mathbb{R}^{256}$ reduces replay storage to $\approx 1$\,KB per transition---a $3{,}300\times$ reduction.
 
-\subsection{Representation Tiers and RL Token Architecture}
+\subsection{RL Token Bottleneck and Representation Baselines}
 
-To isolate the contribution of learned representation compression from simple feature availability, VLA-R3L defines three representation tiers alongside a training-free spectral baseline, illustrated in \ref{fig:rltoken-bottleneck}:
+To compress $H_{\mathrm{prefix}}$ into a compact control-oriented vector without losing spatial specificity, VLA-R3L employs a pretrained \textbf{RL Token} cross-attention bottleneck (\ref{fig:rltoken-bottleneck}). Per-camera $16\times 16$ visual tokens are spatially pooled to $4\times 4$ and concatenated with the $48$ language tokens ($T \le 96$ tokens of width $2048$). An encoder applies LayerNorm, projects to $d=512$ with learned positional embeddings, and processes $K=4$ learnable query tokens through $2$ Transformer blocks (each comprising 8-head cross-attention over the masked prefix tokens, 8-head self-attention, and a GELU feed-forward network of width $2048$). Each query is projected to $64$ dimensions and normalized via parameter-free LayerNorm, yielding $z_t \in \mathbb{R}^{256}$.
 
-\begin{itemize}
-    \item \textbf{R0 (None):} No VLA prefix features; DSRL uses $64\times 64$ RGB images and $s_t$, while the residual network uses only $(s_t, a_t^{\mathrm{base}})$.
-    \item \textbf{R1 Pooled (4096-D, Training-Free):} Masked mean pooling separately over valid visual tokens and valid language tokens in $H_{\mathrm{prefix}}$, each RMS-normalized to unit scale and concatenated into $\mathbb{R}^{4096}$:
-    \begin{equation}
-        z_t^{\mathrm{R1}} = \left[\operatorname{RMS}\!\left(\bar{H}_{\mathrm{img}}\right),\; \operatorname{RMS}\!\left(\bar{H}_{\mathrm{text}}\right)\right] \in \mathbb{R}^{4096}.
-        \label{eq:r1-pooled}
-    \end{equation}
-    \item \textbf{DCT+PCA Baseline (256-D, Training-Free):} Each camera's $16\times 16$ patch grid is spatially average-pooled to $4\times 4$ and transformed via a 2D orthonormal DCT-II retaining the lowest three spatial frequencies $\{(0,0),(0,1),(1,0)\}$ (capturing global mean plus coarse horizontal/vertical layout), concatenated with the masked text mean ($20{,}480$-D), and projected via whitened PCA fitted on collected prefix trajectories to $\mathbb{R}^{256}$ (clipped to $[-5, 5]$). On held-out episodes, this linear projection retains $95.3\%$ of variance without nonlinear overfitting.
-    \item \textbf{R2 RL Token (256-D, Pretrained Bottleneck):} Per-camera $16\times 16$ visual tokens are spatially pooled to $4\times 4$ and concatenated with the $48$ language tokens ($T \le 96$ tokens of width $2048$). An encoder applies LayerNorm, projects to $d=512$ with learned positional embeddings, and processes $K=4$ learnable query tokens through $2$ Transformer blocks (each comprising 8-head cross-attention over the masked prefix tokens, 8-head self-attention, and a GELU feed-forward network of width $2048$). Each query is projected to $64$ dimensions and normalized via parameter-free LayerNorm, yielding $z_t \in \mathbb{R}^{256}$.
-\end{itemize}
-
-\begin{figure}[htbp]
-    \centering
-    \includegraphics[width=0.86\textwidth]{assets/figures/rltoken_bottleneck.pdf}
-    \caption[RL Token cross-attention bottleneck and representation baselines]{RL Token (R2) cross-attention bottleneck architecture and pretraining objectives compared against the training-free R1 Pooled and DCT+PCA baselines. After offline pretraining on default-noise $\pi_0$ rollouts, the reconstruction and action-prediction decoders are discarded and the encoder is frozen during online RL so replay-buffer representations never go stale.}
-    \label{fig:rltoken-bottleneck}
-\end{figure}
-
-During offline pretraining ($20{,}000$ gradient steps on default-noise $\pi_0$ rollouts---$200$ episodes per task for development tasks, or multi-task rollouts across $10$ unperturbed LIBERO-10 tasks and $46$ held-out Meta-World MT50 tasks for platform-level encoders), two auxiliary decoders supervise $z_t$:
+During offline pretraining ($20{,}000$ gradient steps on default-noise $\pi_0$ rollouts---$200$ episodes per task for LIBERO-90 ablations, or multi-task rollouts across $46$ held-out Meta-World MT50 tasks for the platform-level encoder), two auxiliary decoders supervise $z_t$:
 \begin{equation}
     \mathcal{L}_{\mathrm{RLT}} =
     \frac{\sum_{j=1}^{T} m_j \left\|\hat{h}_j - \operatorname{RMS}(h_j)\right\|_2^2}{2048 \sum_{j=1}^{T} m_j}
@@ -111,134 +92,135 @@ During offline pretraining ($20{,}000$ gradient steps on default-noise $\pi_0$ r
 \end{equation}
 where the first term reconstructs the per-token RMS-normalized pooled prefix tokens via a 2-layer cross-attention decoder (preserving scene and task semantics), and the second term predicts $\pi_0$'s executed $H$-step nominal action chunk from $[z_t, s_t]$ via a 2-layer 512-unit MLP (preserving control-relevant geometry). After pretraining, both decoders are discarded and the RL Token encoder is frozen throughout online RL so stored replay features remain stationary.
 
-\section{Bounded Residual Module Design and Stabilization}
+To isolate the benefit of learned cross-attention compression in Chapter~5, RL Token is benchmarked against two training-free alternatives: (i) \textbf{Raw Mean Pooling (4096-D)}, which concatenates RMS-normalized masked means over visual and text tokens,
+\begin{equation}
+    z_t^{\mathrm{pool}} = \left[\operatorname{RMS}\!\left(\bar{H}_{\mathrm{img}}\right),\; \operatorname{RMS}\!\left(\bar{H}_{\mathrm{text}}\right)\right] \in \mathbb{R}^{4096},
+    \label{eq:r1-pooled}
+\end{equation}
+and (ii) \textbf{DCT+PCA (256-D)}, which retains the lowest three 2D DCT-II spatial frequencies $\{(0,0),(0,1),(1,0)\}$ per camera concatenated with the masked text mean ($20{,}480$-D) and projects via whitened PCA to $\mathbb{R}^{256}$ (retaining $95.3\%$ held-out variance).
 
-\subsection{Residual Actor Architecture}
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.86\textwidth]{assets/figures/rltoken_bottleneck.pdf}
+    \caption[RL Token cross-attention bottleneck and representation baselines]{RL Token cross-attention bottleneck architecture and pretraining objectives compared against the training-free Pooled (4096-D) and DCT+PCA (256-D) representation baselines. After offline pretraining on default-noise $\pi_0$ rollouts, the auxiliary decoders are discarded and the encoder is frozen during online RL.}
+    \label{fig:rltoken-bottleneck}
+\end{figure}
+
+\section{Dual-Space Policy and Unified Action-Space Critic}
+
+\subsection{Step-0 Bounded Continuous Residual Actor}
 
 Unlike pixel-based RL policies, the VLA-R3L residual actor contains no convolutional encoder; all visual context enters through the frozen RL Token $z_t$. When representation features are enabled, $z_t$ passes through a two-layer projection MLP ($512 \to 128$ with LayerNorm and ReLU) and is concatenated with proprioception $s_t$ and the flattened nominal action chunk $a_t^{\mathrm{base}} \in \mathbb{R}^{H d_a}$. Two hidden layers of 256 units with LayerNorm and ReLU map this vector to a zero-initialized output layer producing raw residual means $\mu \in \mathbb{R}^{H d_{\mathrm{cont}}}$, guaranteeing $\Delta a_t = 0$ at initialization so the pretrained $\pi_0$ policy is not disrupted.
 
-To account for open-loop extrapolation drift over a 20-step chunk, the actor applies learned \emph{temporal adaptive weights} $m_\tau = \sigma(\gamma_\tau) / \big(\frac{1}{H}\sum_{k=1}^{H} \sigma(\gamma_k)\big)$ initialized as a linear ramp $\gamma_\tau \in [-1, 1]$ across $\tau=1,\ldots,H$, preserving the mean correction budget while allowing stronger refinement later in the chunk. Stochastic actions are sampled from a $\tanh$-squashed diagonal Gaussian $\tilde{\Delta a}_t \sim \tanh(\mathcal{N}(\mu, \operatorname{diag}(\exp(\log\sigma)^2)))$ and scaled by the active bound $\epsilon(t)$ before masking the gripper dimension and clipping to $[-1, 1]$.
-
-\subsection{Key Stabilization and Calibration Mechanisms}
-
-Coupling an action-space residual learner with an online DSRL steering policy over frozen $\pi_0$ introduces non-trivial optimization interactions. Four principled stabilization mechanisms---summarized across the ablation configurations in \ref{tab:residual-evolution}---were found essential for reliable dual-space training:
-
-\begin{table}[htbp]
-    \centering
-    \caption{Key VLA-R3L design variants evaluated in this dissertation}
-    \label{tab:residual-evolution}
-    \small
-    \setstretch{1}
-    \renewcommand{\arraystretch}{1.16}
-    \begin{tabular}{@{}p{0.16\textwidth}p{0.44\textwidth}p{0.34\textwidth}@{}}
-        \toprule
-        \textbf{Variant} & \textbf{Core Mechanism} & \textbf{Role in Framework} \\
-        \midrule
-        v2 / v3 (Stabilized) & Success-triggered activation ($\mathrm{SR}_{20} \ge 0.30$), ramp $\epsilon: 0.01 \to 0.05$, scale-free L2, gripper mask, pre-activation actor freeze & Prevents early DSRL destabilization and pre-activation gate collapse \\
-        v4 (Calibrated) & Chunk-level discount $\gamma^{20}$, success-only MC returns, remove learned scalar gate & Fixes horizon mismatch, timeout bias, and redundant gating \\
-        v6 (Unified Critic) & Shared 10-Q visual+token action critic $Q_A$; distill $Q_W$ over $K+1$ cached-prefix noises & Eliminates decoupled-critic non-stationarity without $\pi_0$ backprop \\
-        v6m (+ Manifold) & Add differentiable 60-step chunk-wise DCT-II success-manifold loss ($\lambda = 5$) & Regularizes residuals toward low-frequency successful motion \\
-        \bottomrule
-    \end{tabular}
-\end{table}
-
-\begin{enumerate}
-    \item \textbf{Success-Triggered Activation Curriculum and Scale-Free Regularization (v2):} Activating residuals during initial exploration perturbs $\pi_0$ before DSRL discovers valid modes. VLA-R3L therefore keeps $\Delta a_t = 0$ until the rolling 20-episode exploration success rate reaches 0.30, freezes residual actor updates prior to activation, and then linearly ramps $\epsilon(t)$ from 0.01 to 0.05 over 10,000 updates. A scale-free normalized penalty $c_{\ell_2}\|\Delta a_t / \epsilon(t)\|_2^2$, gripper masking, and deterministic mean evaluation further stabilize refinement.
-    \item \textbf{Eliminating Redundant Gating and Horizon Mismatch (v3--v4):} Under high-dimensional VLA features, pre-activation actor updates drive learned sigmoid gates to collapse ($\alpha_t \to 10^{-6}$). Even after fixing collapse (v3), paired ablations (Section~5.3) showed that a learned scalar gate provides no consistent benefit over un-gated bounded residuals. Moreover, aligning TD and MC discounting to the chunk horizon ($\gamma^{20}$) and restricting MC return blending to successful episodes removes timeout truncation bias. The simplified v4 residual formulation therefore drops the scalar gate entirely.
-\end{enumerate}
+To account for open-loop extrapolation drift across an action chunk, the actor applies learned \emph{temporal adaptive weights} $m_\tau = \sigma(\gamma_\tau) / \big(\frac{1}{H}\sum_{k=1}^{H} \sigma(\gamma_k)\big)$ initialized as a linear ramp $\gamma_\tau \in [-1, 1]$ across $\tau=1,\ldots,H$. Stochastic actions are sampled from a $\tanh$-squashed diagonal Gaussian $\tilde{\Delta a}_t \sim \tanh(\mathcal{N}(\mu, \operatorname{diag}(\exp(\log\sigma)^2)))$ and scaled by a smooth bound ramp $\epsilon(t)$ that increases linearly from $0.01$ to $0.05$ over the first $10{,}000$ updates before masking the gripper channel and clipping to $[-1, 1]$. Unlike threshold-gated designs that wait for a minimum exploration success rate before enabling residuals, VLA-R3L activates the bounded residual from \textbf{step~0} alongside a scale-free normalized penalty $c_{\ell_2}\|\Delta a_t / \epsilon(t)\|_2^2$ and deterministic mean evaluation---ensuring immediate refinement even on hard out-of-distribution (OOD) tasks where initial $\pi_0$ success is low.
 
 \begin{center}
     \fbox{\begin{minipage}{0.95\textwidth}
         \setstretch{1}
         \textbf{Algorithm 4.1: VLA-R3L Inference and Action Composition (at query step $t$)}\par\smallskip
-        \textbf{Input:} Observation $o_t=(I_t,s_t)$; prompt $\ell$; frozen $\pi_0$; frozen RL Token encoder $f_{\mathrm{RLT}}$; DSRL actor $\pi_W$; residual actor $\pi_{\mathrm{res}}$; active flag and bound $\epsilon(t)$.\par\smallskip
+        \textbf{Input:} Observation $o_t=(I_t,s_t)$; prompt $\ell$; frozen $\pi_0$; frozen RL Token encoder $f_{\mathrm{RLT}}$; DSRL actor $\pi_W$; residual actor $\pi_{\mathrm{res}}$; active bound $\epsilon(t)$.\par\smallskip
         \textbf{1.} Run one frozen prefix pass: $(H_{\mathrm{prefix}}, \mathrm{KV}_t) = \operatorname{encode}_{\pi_0}(o_t, \ell)$, and compress $z_t = f_{\mathrm{RLT}}(H_{\mathrm{prefix}}) \in \mathbb{R}^{256}$.\par
         \textbf{2.} Sample latent noise $w_t \sim \pi_W(\cdot \mid I_{64,t}, s_t, z_t)$ (or $w_t \sim \mathcal{N}(0,I)$ during initial warm-up).\par
         \textbf{3.} Decode nominal chunk reusing cached prefix: $a_t^{\mathrm{base}} = \operatorname{decode}_{\pi_0}(\mathrm{KV}_t, w_t) \in \mathbb{R}^{H \times d_a}$.\par
-        \textbf{4.} \textbf{If} residual is active: compute $\Delta a_t^{\mathrm{cont}} = \epsilon(t)\,\tanh(\tilde{\Delta a}_t)$ from $\pi_{\mathrm{res}}(\cdot \mid s_t, a_t^{\mathrm{base}}, z_t)$ (stochastic during collection, deterministic mean at evaluation); \textbf{else} $\Delta a_t^{\mathrm{cont}} = \mathbf{0}$.\par
+        \textbf{4.} Predict bounded continuous refinement $\Delta a_t^{\mathrm{cont}} = \epsilon(t)\,\tanh(\tilde{\Delta a}_t)$ from $\pi_{\mathrm{res}}(\cdot \mid s_t, a_t^{\mathrm{base}}, z_t)$ (stochastic during collection, deterministic mean at evaluation).\par
         \textbf{5.} Compose $a_t^{\mathrm{final}} = \operatorname{clip}(a_t^{\mathrm{base}} + [\Delta a_t^{\mathrm{cont}}, \mathbf{0}_{\mathrm{grip}}], -1, 1)$ and execute open-loop for $H$ steps.
     \end{minipage}}
 \end{center}
 
-\section{Unified Action-Space Critic and Chunk-Wise Success Manifold}
+\subsection{Unified Action-Space Critic with Multi-Candidate Distillation}
 
-\subsection{Unified Action-Space Critic with Multi-Candidate Distillation (v6)}
+When DSRL and the residual policy maintain independent critics---a 10-Q image-conditioned noise critic $Q_W(o_t, w_t)$ alongside a separate non-visual residual critic $Q_{\mathrm{res}}(s_t, z_t, a_t^{\mathrm{final}})$---the effective return of latent noise $w_t$ shifts continuously as $\pi_{\mathrm{res}}$ updates \cite{gao2026cando}, creating non-stationary value targets.
 
-When DSRL and the residual policy maintain independent critics---a 10-Q image-conditioned noise critic $Q_W(o_t, w_t)$ alongside a separate non-visual 5-Q residual critic $Q_{\mathrm{res}}(s_t, z_t, a_t^{\mathrm{final}})$---the effective return of latent noise $w_t$ shifts continuously as $\pi_{\mathrm{res}}$ updates \cite{gao2026cando}. Naively blending targets from the weaker non-visual residual critic into $Q_W$ degrades DSRL sharply (Section~5.4).
-
-VLA-R3L v6 resolves this asymmetry by inverting the value hierarchy, combining noise-aliased distillation \cite{wagenmaker2025dsrl} with shared final-action evaluation \cite{gao2026cando} without ever backpropagating gradients through $\pi_0$ (\ref{fig:v6-unified-critic}):
+VLA-R3L eliminates this decoupled-critic interference by introducing a \textbf{unified action-space critic with multi-candidate distillation} that combines noise-aliased distillation \cite{wagenmaker2025dsrl} with shared final-action evaluation \cite{gao2026cando} without ever backpropagating through $\pi_0$ (\ref{fig:v6-unified-critic}):
 \begin{enumerate}
-    \item \textbf{Unified Action Critic $Q_A(o_t, a_t^{\mathrm{final}})$:} A 10-Q ensemble sharing the exact visual CNN encoder ($64\times 64$ RGB), proprioceptive state, and RL Token $z_t$ inputs of DSRL's critic, concatenated with the flattened $H d_a$-dimensional executed chunk ($140$-D in LIBERO). It trains from step~0 on every transition via chunk-level temporal-difference regression:
+    \item \textbf{Unified Action Critic $Q_A(o_t, a_t^{\mathrm{final}})$:} A 10-Q ensemble sharing the exact visual CNN encoder ($64\times 64$ RGB), proprioceptive state $s_t$, and frozen RL Token $z_t$ of DSRL's critic, concatenated with the flattened $H d_a$-dimensional executed chunk ($140$-D in LIBERO; $20$-D in Meta-World). It trains from step~0 on every transition via chunk-level temporal-difference regression:
     \begin{equation}
         y_t^A = r_t + \gamma^{H} m_t \overline{Q}_W^{\,\mathrm{targ}}(o_{t+1}, w'),
         \qquad w' \sim \pi_W(\cdot \mid o_{t+1}),
         \label{eq:v6-qa-td}
     \end{equation}
     where bootstrapping via the target noise critic $\overline{Q}_W^{\,\mathrm{targ}}$ avoids re-decoding $\pi_0$ at $o_{t+1}$ during every gradient update.
-    \item \textbf{Cached-Prefix Candidate Decoding and $Q_W$ Distillation:} During online collection, after running encode once to cache $\mathrm{KV}_t$, VLA-R3L decodes $K=3$ additional candidate noises ($2$ sampled from $\pi_W(\cdot \mid o_t)$ and $1$ uniform in $[-1,1]^{d_w}$) reusing $\mathrm{KV}_t$ at low cost and stores $\{(w_k, a_k^{\mathrm{base}})\}_{k=1}^{K}$ in replay. The noise critic $Q_W(o_t, w)$ performs \emph{no independent TD updates}; instead, it regresses directly onto stop-gradient targets from $Q_A$ evaluated at the residual-corrected action for all $K+1$ noises (the executed noise plus $K$ candidates):
+    \item \textbf{Cached-Prefix Candidate Decoding and $Q_W$ Distillation:} During online collection, after running $\operatorname{encode}_{\pi_0}$ once to cache $\mathrm{KV}_t$, VLA-R3L decodes $K=3$ additional candidate noises ($2$ sampled from $\pi_W(\cdot \mid o_t)$ and $1$ uniform in $[-1,1]^{d_w}$) reusing $\mathrm{KV}_t$ at low cost and stores $\{(w_k, a_k^{\mathrm{base}})\}_{k=1}^{K}$ in replay. The noise critic $Q_W(o_t, w)$ performs \emph{no independent TD updates}; instead, it regresses directly onto stop-gradient targets from $Q_A$ evaluated at the residual-corrected action for all $K+1$ noises (the executed noise plus $K$ candidates):
     \begin{equation}
         \mathcal{L}_{Q_W} = \frac{1}{K+1}\sum_{k=0}^{K} \left(
             Q_W(o_t, w_k) - \operatorname{sg}\!\left[\overline{Q}_A\!\left(o_t,\, \operatorname{clip}\!\left(a_k^{\mathrm{base}} + \bar{\delta}_k\right)\right)\right]
         \right)^2,
         \label{eq:v6-qw-distill}
     \end{equation}
-    where $\bar{\delta}_k$ is the current deterministic mean residual ($\bar{\delta}_k = \mathbf{0}$ prior to residual activation).
-    \item \textbf{Aligned Actor Updates:} The DSRL actor $\pi_W$ maximizes $\overline{Q}_W(o_t, w)$ via standard SAC, while the residual actor $\pi_{\mathrm{res}}$ directly maximizes $\overline{Q}_A(o_t, \operatorname{clip}(a_t^{\mathrm{base}} + \Delta a_t))$---aligning both learners to the exact same final-action value landscape.
+    where $\bar{\delta}_k$ is the current deterministic mean residual evaluated at $(s_t, a_k^{\mathrm{base}}, z_t)$.
+    \item \textbf{Aligned Dual-Actor Updates:} The DSRL actor $\pi_W$ maximizes $\overline{Q}_W(o_t, w)$ via SAC, while the residual actor $\pi_{\mathrm{res}}$ directly maximizes $\overline{Q}_A(o_t, \operatorname{clip}(a_t^{\mathrm{base}} + \Delta a_t))$---aligning both learners to the exact same final-action value landscape. Algorithm~4.2 summarizes the complete VLA-R3L training loop.
 \end{enumerate}
 
 \begin{figure}[htbp]
     \centering
     \includegraphics[width=0.86\textwidth]{assets/figures/v6_unified_critic.pdf}
-    \caption[Unified action-space critic (v6) and chunk-wise DCT success manifold (v6m)]{Unified action-space critic (v6) and chunk-wise DCT success-manifold regularization (v6m). $Q_A$ learns from executed final actions and distills into $Q_W$ across the executed noise plus $K{=}3$ cached-prefix candidates, while $\pi_{\mathrm{res}}$ is jointly guided by $\nabla_a Q_A$ and the differentiable Mahalanobis manifold gradient $\nabla_a \mathcal{L}_{\mathrm{man}}$.}
+    \caption[Unified action-space critic with multi-candidate distillation]{Unified action-space critic ($Q_A \to Q_W$) in VLA-R3L. $Q_A$ learns from executed final actions via chunk-level TD and distills into $Q_W$ across the executed noise plus $K{=}3$ cached-prefix candidates, while $\pi_{\mathrm{res}}$ is guided directly by $\nabla_a Q_A$ (and optionally by the differentiable DCT manifold gradient $\nabla_a \mathcal{L}_{\mathrm{man}}$ explored in Section~4.4).}
     \label{fig:v6-unified-critic}
 \end{figure}
-
-\subsection{Differentiable Chunk-Wise DCT Success Manifold (v6m)}
-
-Inspired by REMA's spectral trajectory manifold \cite{guo2026rema} (Chapter~6), v6m introduces a differentiable online trajectory-geometry regularizer directly into the residual actor loss. Because $\pi_{\mathrm{res}}$ predicts one chunk at a time, full-episode arc-length resampling cannot be differentiated during mini-batch updates. Instead, for each transition at chunk index $c$, v6m concatenates the executed 3-D translational actions of the previous two chunks ($40$ steps) with the current candidate chunk ($20$ steps), integrates them into a $60$-step relative Cartesian displacement trajectory via a lower-triangular cumulative-sum matrix, and applies an orthonormal 1D DCT-II retaining the lowest $K_c = 8$ frequency coefficients per axis, forming a linear differentiable map $W_{\mathrm{DCT}} \in \mathbb{R}^{8 \times 60}$ and feature vector $\phi(a) \in \mathbb{R}^{24}$.
-
-Every $5$ episodes, transitions belonging to successful episodes within the most recent $5{,}000$ buffer entries are partitioned into $6$ temporal bins of width $2$ chunks (chunks $0\text{--}1, 2\text{--}3, \ldots, \ge 10$). For each bin $b$ containing at least $48$ samples, a shrinkage-regularized Gaussian $(\mu_b, \Sigma_b)$ with $\Sigma_b \leftarrow \Sigma_b + \frac{0.1\,\mathrm{tr}(\Sigma_b)}{24} I$ is fitted and updated via exponential moving average ($\beta_{\mathrm{EMA}} = 0.4$) with precision $P_b = \Sigma_b^{-1}$. Letting $d_{\mathcal{M}}^2(a; b) = (\phi(a)-\mu_b)^\top P_b (\phi(a)-\mu_b)$, the residual actor objective receives the differentiable manifold improvement term:
-\begin{equation}
-    \mathcal{L}_{\mathrm{man}}(a_t^{\mathrm{final}}, a_t^{\mathrm{base}}) =
-    \frac{\lambda}{24}\,\mathbb{I}[\mathrm{bin}(c)\text{ fitted}]
-    \left(d_{\mathcal{M}}^2(a_t^{\mathrm{final}}; b) - \operatorname{sg}\!\left[d_{\mathcal{M}}^2(a_t^{\mathrm{base}}; b)\right]\right),
-    \label{eq:v6m-manifold}
-\end{equation}
-with $\lambda = 5$ (calibrated from gradient-norm ratios so $\|\nabla \mathcal{L}_{\mathrm{man}}\| \approx 0.35\text{--}0.50\,\|\nabla Q_A\|$). This term explicitly encourages the residual correction to pull the local end-effector motion closer to the empirical low-frequency success manifold without requiring external demonstrations. Algorithm~4.2 summarizes the v6/v6m update step.
 
 \begin{center}
     \fbox{\begin{minipage}{0.95\textwidth}
         \setstretch{1}
-        \textbf{Algorithm 4.2: VLA-R3L v6 / v6m Training Update Loop}\par\smallskip
-        \textbf{Input:} Frozen $\pi_0$ and RL Token encoder; replay buffer $\mathcal{D}$; networks $(Q_A, Q_W, \pi_W, \pi_{\mathrm{res}})$; manifold bins $\{\mu_b, P_b\}_{b=0}^{5}$ (if $\lambda > 0$).\par\smallskip
-        \textbf{1.} Collect online chunk via Algorithm~4.1; decode $K{=}3$ extra candidate noises $\{w_k, a_k^{\mathrm{base}}\}$ reusing $\mathrm{KV}_t$; store transition with translation history $\Delta p_{t-2:t-1}$ and bin index $b$.\par
-        \textbf{2.} Every 5 episodes (if $\lambda > 0$), refit shrinkage Gaussians $(\mu_b, \Sigma_b)$ on recent successful chunks with EMA $\beta{=}0.4$.\par
-        \textbf{3.} Sample augmented mini-batch from $\mathcal{D}$ and update $Q_A$ via Eq.~(\ref{eq:v6-qa-td}) with Polyak target update.\par
-        \textbf{4.} Distill $Q_W$ from $\operatorname{sg}[\overline{Q}_A]$ over all $K{+}1$ noises via Eq.~(\ref{eq:v6-qw-distill}); update $\pi_W$ and $\alpha_w$ via SAC on $Q_W$.\par
-        \textbf{5.} \textbf{If} residual is active ($\mathrm{SR}_{20} \ge 0.30$): ramp $\epsilon(t) \in [0.01, 0.05]$ and update $\pi_{\mathrm{res}}$ and $\alpha_r$ to minimize $\alpha_r \log \pi_{\mathrm{res}} - \overline{Q}_A(o_t, a_t^{\mathrm{final}}) + c_{\ell_2}\|\Delta a_t/\epsilon(t)\|_2^2 + \mathcal{L}_{\mathrm{man}}$.
+        \textbf{Algorithm 4.2: VLA-R3L Unified Off-Policy Training Loop}\par\smallskip
+        \textbf{Input:} Frozen $\pi_0$ and RL Token encoder $f_{\mathrm{RLT}}$; replay buffer $\mathcal{D}$; trainable networks $(Q_A, Q_W, \pi_W, \pi_{\mathrm{res}})$.\par\smallskip
+        \textbf{1.} Collect online chunk via Algorithm~4.1; decode $K{=}3$ extra candidate noises $\{w_k, a_k^{\mathrm{base}}\}$ reusing $\mathrm{KV}_t$; store transition in $\mathcal{D}$.\par
+        \textbf{2.} Sample mini-batch from $\mathcal{D}$ and update $Q_A$ via chunk-level TD regression in Eq.~(\ref{eq:v6-qa-td}) with Polyak target update.\par
+        \textbf{3.} Distill $Q_W$ from $\operatorname{sg}[\overline{Q}_A]$ over all $K{+}1$ noises via Eq.~(\ref{eq:v6-qw-distill}); update $\pi_W$ and $\alpha_w$ via SAC on $Q_W$.\par
+        \textbf{4.} Ramp $\epsilon(t) \in [0.01, 0.05]$ over the first $10\text{k}$ updates and update $\pi_{\mathrm{res}}$ and $\alpha_r$ to minimize $\alpha_r \log \pi_{\mathrm{res}} - \overline{Q}_A(o_t, a_t^{\mathrm{final}}) + c_{\ell_2}\|\Delta a_t/\epsilon(t)\|_2^2$.
     \end{minipage}}
 \end{center}
 
-\section{Potential-Based Approach Shaping and Cross-Benchmark Pipeline}
+\section{Design Rationale, Rejected Alternatives, and Optional Extensions}
 
-\subsection{Policy-Invariant Potential-Based Approach Shaping}
-
-Motivated by the phase-decomposition discovery that residual improvements occur predominantly during the initial \emph{approach} phase (Section~5.3) while sparse terminal rewards provide no gradient when early rollouts fail, VLA-R3L also evaluates potential-based reward shaping (PBRS) \cite{ng1999pbrs}:
-\begin{equation}
-    r_t' = r_t + \gamma^{H} m_t \Phi(s_{t+1}) - \Phi(s_t),
-    \qquad
-    \Phi(s) = -10\,\min\!\left(\|p_{\mathrm{ee}}(s) - p_{\mathrm{goal}}(s)\|_2,\; 0.5\,\mathrm{m}\right).
-    \label{eq:near-reward}
-\end{equation}
-Because Eq.~(\ref{eq:near-reward}) is strictly potential-based, the discounted return telescopes up to a start-state constant and leaves the optimal policy invariant---preventing reward hacking by hovering near the target. Target coordinates are used solely during simulation training and are never exposed to the policy; Chapter~5 evaluates this shaping as an upper-bound acceleration baseline while investigating purely visual localization alternatives.
-
-\subsection{Cross-Benchmark Setup and Shared Training Configuration}
-
-To support generalization beyond the primary LIBERO suite, the VLA-R3L pipeline also incorporates perturbed LIBERO-Plus scenarios and Meta-World MT50 \cite{yu2019metaworld} ($4$-D state and action, $H=5$ chunk horizon) via a verified PyTorch-to-JAX conversion of RLinf $\pi_0$-SFT weights (maximum float32 forward discrepancy $8.4\times 10^{-6}$). \ref{tab:r3l-hyperparameters} lists the shared online RL hyperparameters used in the primary LIBERO ablation study; an earlier single-seed RoboMimic residual-SAC baseline (non-VLA image-flow policy) is also retained in Section~5.5 as preliminary feasibility validation.
+The final VLA-R3L formulation above emerged from systematic empirical auditing of alternative dual-space designs. Rather than retaining ad-hoc heuristics, each rejected alternative was tested against controlled ablations (summarized in \ref{tab:design-rationale} and quantified in Chapter~5):
 
 \begin{table}[htbp]
     \centering
-    \caption{Shared VLA-R3L online training hyperparameters (LIBERO primary ablation suite)}
+    \caption{Summary of VLA-R3L design choices, rejected alternatives, and empirical rationale}
+    \label{tab:design-rationale}
+    \small
+    \setstretch{1}
+    \renewcommand{\arraystretch}{1.16}
+    \begin{tabular}{@{}p{0.24\textwidth}p{0.31\textwidth}p{0.39\textwidth}@{}}
+        \toprule
+        \textbf{Design Axis} & \textbf{Alternative Evaluated} & \textbf{Empirical Verdict \& Final Choice} \\
+        \midrule
+        Critic hierarchy & Decoupled critics ($Q_W, Q_{\mathrm{res}}$) or naive target mixing & Non-stationary targets / DSRL collapse $\to$ \textbf{Unified $Q_A \to Q_W$} \\
+        Residual activation & Threshold gate ($\mathrm{SR}_{20} \ge 0.30$) & Never triggers on low-baseline OOD tasks $\to$ \textbf{Step-0 + bound ramp} \\
+        Residual gating & Learned scalar sigmoid gate $\alpha_t$ & Premature collapse ($\approx 10^{-6}$) and redundant in paired tests $\to$ \textbf{Removed} \\
+        Noise / bound control & Critic noise gate; $\pi_0$-dispersion budget & Lowered Meta-World mean NAUC vs.\ pure unified $Q_A$ $\to$ \textbf{Removed} \\
+        Trajectory geometry & Chunk-wise DCT success manifold & Gains on long-horizon LIBERO forks, weak under scarce OOD successes $\to$ \textbf{Optional extension} \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+Two optional extensions were additionally formulated and analyzed in Chapter~5 to probe trajectory geometry and sparse-reward credit assignment:
+\begin{itemize}
+    \item \textbf{Differentiable Chunk-Wise DCT Success-Manifold Regularization (Optional):} Inspired by REMA's spectral trajectory manifold \cite{guo2026rema} (Chapter~6), this optional regularizer concatenates the executed 3-D translational actions of the previous two chunks ($40$ steps) with the current $20$-step candidate chunk, integrates them into a $60$-step relative displacement path, and applies an orthonormal 1D DCT-II retaining the lowest $K_c = 8$ frequency coefficients per axis ($\phi(a) \in \mathbb{R}^{24}$). Every $5$ episodes, successful transitions are partitioned into $6$ temporal bins and fitted with shrinkage Gaussians $(\mu_b, \Sigma_b)$ (EMA $\beta = 0.4$, precision $P_b = \Sigma_b^{-1}$), adding a differentiable Mahalanobis penalty (active whenever bin $b$ is fitted, indicated by $\mathbb{I}_b$) to the residual actor loss:
+    \begin{equation}
+        \mathcal{L}_{\mathrm{man}}(a_t^{\mathrm{final}}, a_t^{\mathrm{base}}) =
+        \frac{\lambda}{24}\,\mathbb{I}_b
+        \left(d_{\mathcal{M}}^2(a_t^{\mathrm{final}}; b) - \operatorname{sg}\!\left[d_{\mathcal{M}}^2(a_t^{\mathrm{base}}; b)\right]\right),
+        \label{eq:v6m-manifold}
+    \end{equation}
+    with $\lambda = 5$. As shown in Chapter~5, this term boosts long-horizon LIBERO performance when online successes are abundant, but loses value signal on short 5-step Meta-World chunks and scarce-success LIBERO-Plus OOD tasks, so it is kept optional rather than enabled by default.
+    \item \textbf{Policy-Invariant Potential-Based Approach Shaping (Diagnostic Upper Bound):} To quantify how much sparse terminal rewards limit early approach alignment, a strictly policy-invariant potential-based reward shaping (PBRS) term \cite{ng1999pbrs} is evaluated in simulation:
+    \begin{equation}
+        r_t' = r_t + \gamma^{H} m_t \Phi(s_{t+1}) - \Phi(s_t),
+        \qquad
+        \Phi(s) = -10\,\min\!\left(\|p_{\mathrm{ee}}(s) - p_{\mathrm{goal}}(s)\|_2,\; 0.5\,\mathrm{m}\right).
+        \label{eq:near-reward}
+    \end{equation}
+    Target coordinates are used solely as a simulation-only upper-bound diagnostic and are never exposed to the policy.
+\end{itemize}
+
+\section{Cross-Benchmark Infrastructure and Shared Hyperparameters}
+
+To evaluate generalization beyond standard LIBERO-90, the VLA-R3L codebase also supports perturbed LIBERO-Plus scenarios and Meta-World MT50 \cite{yu2019metaworld} ($4$-D state and action, $H=5$ chunk horizon) via a verified PyTorch-to-JAX conversion of RLinf $\pi_0$-SFT weights (maximum float32 forward discrepancy $8.4\times 10^{-6}$). \ref{tab:r3l-hyperparameters} lists the shared online RL hyperparameters used across experiments.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Shared VLA-R3L online training hyperparameters (LIBERO / Meta-World)}
     \label{tab:r3l-hyperparameters}
     \small
     \setstretch{1}
@@ -248,14 +230,14 @@ To support generalization beyond the primary LIBERO suite, the VLA-R3L pipeline 
         \textbf{Hyperparameter} & \textbf{Value} \\
         \midrule
         Gradient updates / evaluation interval & $100{,}000$ updates ($10{,}000$ interval, $20$--$50$ eps) \\
-        Query horizon $H$ / UTD ratio (multi\_grad\_step) & $20$ env steps / $20$ updates per chunk \\
+        Query horizon $H$ / UTD ratio (multi\_grad\_step) & $H=20$ (LIBERO) or $5$ (Meta-World) / $20$ updates per chunk \\
         Batch size / learning rate (actors \& critics) & $256$ / $3\times 10^{-4}$ (Adam) \\
-        Discount factor $\gamma$ / chunk discount $\gamma^{20}$ & $0.999$ / $0.9802$ \\
-        DSRL critic / actor hidden dims / image size & $10$-Q ensemble / $128\times 3$ / $64\times 64$ RGB \\
-        Residual actor MLP / RL Token projection & $256\text{--}256$ (LN) / $512 \to 128$ (LN) \\
-        Residual activation threshold / bound ramp $\epsilon(t)$ & $\mathrm{SR}_{20} \ge 0.30$ / $0.01 \to 0.05$ over $10\text{k}$ updates \\
+        Discount factor $\gamma$ / chunk discount $\gamma^{H}$ & $0.999$ / $0.9802$ ($H{=}20$) or $0.9950$ ($H{=}5$) \\
+        Unified critic $Q_A$ / noise critic $Q_W$ / image size & $10$-Q ensembles / $64\times 64$ RGB + $s_t$ + $z_t$ \\
+        DSRL actor / residual actor MLP & $128\times 3$ / $256\text{--}256$ (LN) + $512{\to}128$ token proj. \\
+        Residual activation / bound ramp $\epsilon(t)$ & Step~0 / $0.01 \to 0.05$ over $10\text{k}$ updates \\
         RL Token bottleneck ($K \times d_{\mathrm{tok}}$) / pretrain steps & $4 \times 64 = 256$-D / $20{,}000$ steps \\
-        v6 candidates $K$ / v6m manifold $\lambda$, bins, $K_c$ & $K=3$ (2 policy + 1 uniform) / $\lambda=5$, 6 bins, $K_c=8$ \\
+        Distillation candidates $K$ (cached prefix) & $K=3$ ($2$ policy samples + $1$ uniform sample) \\
         \bottomrule
     \end{tabular}
 \end{table}
