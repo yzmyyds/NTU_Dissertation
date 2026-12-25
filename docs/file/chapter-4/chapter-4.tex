@@ -38,7 +38,7 @@ where $\Delta a_t^{\mathrm{cont}} = \epsilon(t)\,\tanh(\tilde{\Delta a}_t)$ appl
 \begin{figure}[htbp]
     \centering
     \includegraphics[width=0.90\textwidth]{assets/figures/vla_r3l_architecture.pdf}
-    \caption[Overview of the VLA-R3L framework architecture]{Overview of the final VLA-R3L architecture. In Stage~01, frozen $\pi_0$ runs a single PaliGemma prefix pass whose hidden states are compressed into a shared 256-D frozen RL Token $z_t$ alongside a reusable key--value cache. In Stage~02, DSRL steers $\pi_0$'s latent noise $w_t$ to decode a nominal chunk $a_t^{\mathrm{base}}$, while a zero-initialized bounded residual module $\pi_{\mathrm{res}}$ predicts a continuous refinement $\Delta a_t$. In Stage~03, the composed chunk $a_t^{\mathrm{final}}$ is executed and transitions feed a unified off-policy critic ($Q_A \to Q_W$) without backpropagating through $\pi_0$ (with optional DCT manifold regularization evaluated in Chapter~5).}
+    \caption[Overview of the VLA-R3L framework architecture]{Overview of the final VLA-R3L architecture. In Stage~01, frozen $\pi_0$ runs a single PaliGemma prefix pass whose hidden states are compressed into a shared 256-D frozen RL Token $z_t$ alongside a reusable key--value cache. In Stage~02, DSRL steers $\pi_0$'s latent noise $w_t$ to decode a nominal chunk $a_t^{\mathrm{base}}$, while a zero-initialized bounded residual module $\pi_{\mathrm{res}}$ predicts a continuous refinement $\Delta a_t$. In Stage~03, the composed chunk $a_t^{\mathrm{final}}$ is executed and transitions feed a unified off-policy critic ($Q_A \to Q_W$) without backpropagating through $\pi_0$.}
     \label{fig:r3l-architecture}
 \end{figure}
 
@@ -102,7 +102,7 @@ and (ii) \textbf{DCT+PCA (256-D)}, which retains the lowest three 2D DCT-II spat
 \begin{figure}[htbp]
     \centering
     \includegraphics[width=0.86\textwidth]{assets/figures/rltoken_bottleneck.pdf}
-    \caption[RL Token cross-attention bottleneck and representation baselines]{RL Token cross-attention bottleneck architecture and pretraining objectives compared against the training-free Pooled (4096-D) and DCT+PCA (256-D) representation baselines. After offline pretraining on default-noise $\pi_0$ rollouts, the auxiliary decoders are discarded and the encoder is frozen during online RL.}
+    \caption[RL Token cross-attention bottleneck architecture]{RL Token cross-attention bottleneck architecture and offline pretraining objectives. After pretraining on default-noise $\pi_0$ rollouts via prefix reconstruction ($\mathcal{L}_{\mathrm{recon}}$) and action prediction ($\mathcal{L}_{\mathrm{act}}$), both auxiliary decoders are discarded and the encoder is frozen during online RL.}
     \label{fig:rltoken-bottleneck}
 \end{figure}
 
@@ -154,7 +154,7 @@ VLA-R3L eliminates this decoupled-critic interference by introducing a \textbf{u
 \begin{figure}[htbp]
     \centering
     \includegraphics[width=0.86\textwidth]{assets/figures/v6_unified_critic.pdf}
-    \caption[Unified action-space critic with multi-candidate distillation]{Unified action-space critic ($Q_A \to Q_W$) in VLA-R3L. $Q_A$ learns from executed final actions via chunk-level TD and distills into $Q_W$ across the executed noise plus $K{=}3$ cached-prefix candidates, while $\pi_{\mathrm{res}}$ is guided directly by $\nabla_a Q_A$ (and optionally by the differentiable DCT manifold gradient $\nabla_a \mathcal{L}_{\mathrm{man}}$ explored in Section~4.4).}
+    \caption[Unified action-space critic with multi-candidate distillation]{Unified action-space critic ($Q_A \to Q_W$) in VLA-R3L. $Q_A$ learns from executed final actions via chunk-level TD and distills into $Q_W$ across the executed noise plus $K{=}3$ cached-prefix candidates, aligning $\pi_{\mathrm{res}}$ and $\pi_W$ to the same value landscape without backpropagating through $\pi_0$.}
     \label{fig:v6-unified-critic}
 \end{figure}
 

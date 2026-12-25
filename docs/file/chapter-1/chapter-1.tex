@@ -25,7 +25,7 @@ The overarching objective of this dissertation is to design, diagnose, and empir
 \begin{enumerate}
     \item \textbf{Zero-Overhead Representation Extraction and RL Token Compression:} Factorize frozen $\pi_0$ inference into a cached prefix pass and reusable suffix decoder so both DSRL and residual learners consume a compact 256-D frozen RL Token without additional VLM forward passes, benchmarked against raw pooling (R1) and training-free DCT+PCA compression.
     \item \textbf{Dual-Space Steering, Step-0 Bounded Residuals, and Unified Critic Design:} Combine latent-space DSRL with step-0 bounded continuous residuals under a unified 10-Q action-space critic ($Q_A \to Q_W$) that eliminates decoupled-critic interference without backpropagating through $\pi_0$; empirically audit gate redundancy, phase-wise residual contribution, and optional chunk-wise DCT success-manifold regularization.
-    \item \textbf{Cross-Benchmark Validation and Component Ablations:} Conduct multi-seed evaluations across Meta-World MT50 and LIBERO-Plus OOD, 3-seed component ablations and controlled same-start forks on LIBERO-90/10, and preliminary non-VLA RoboMimic feasibility checks.
+    \item \textbf{Cross-Benchmark Validation and Component Ablations:} Conduct full 3-seed evaluations across Meta-World MT50 and LIBERO-Plus OOD against four published external baselines, alongside 3-seed component ablations and controlled same-start forks on LIBERO-90/10.
     \item \textbf{Real-Robot Human-in-the-Loop Documentation:} Document the author's Franka Research 3 (FR3) experimental contribution to the collaborative REMA study \cite{guo2026rema}, explicitly distinguishing that real-robot study from the simulation-only evaluation of VLA-R3L while connecting REMA's spectral DCT manifold to the optional manifold regularizer.
 \end{enumerate}
 
@@ -46,7 +46,6 @@ The experimental scope is stated explicitly in \ref{tab:scope} to distinguish co
         Mechanistic analysis & Completed paired phase-wise ablation (approach vs.\ contact/pull) and gate-redundancy evaluation \\
         Controlled same-start forks & Completed 4-trunk forks on LIBERO-90 (unified $Q_A$ + optional DCT manifold mean 0.838) \\
         Cross-benchmark evaluation & Completed full 3-seed Meta-World MT50 (4 tasks, 83+ runs) and LIBERO-Plus OOD (6 tasks, 122 runs) vs.\ DSRL, Policy Decorator, RLT, and DICE-RL \\
-        Preliminary RoboMimic residual study & Completed single-seed feasibility runs on can and transport (frozen non-VLA image flow) \\
         FR3 real-robot HIL experiments & Completed collaborative REMA study \cite{guo2026rema} (separate from simulation-only VLA-R3L evaluation) \\
         Excluded / future work & Full VLA weight fine-tuning, explicit generative world models, and physical-robot deployment of VLA-R3L \\
         \bottomrule
