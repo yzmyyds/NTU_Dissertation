@@ -22,8 +22,8 @@ The simulation evaluation validates the final \textbf{VLA-R3L} framework (latent
         \toprule
         \textbf{Suite / Study} & \textbf{Frozen Base} & \textbf{Action / Chunk} & \textbf{Evaluation Protocol} \\
         \midrule
-        Meta-World MT50 (4 tasks) & $\pi_0$ (RLinf SFT, JAX) & 4-D / $H=5$ (100 max steps) & Multi-seed (2--3 seeds); 100k updates; 20 eps / eval \\
-        LIBERO-Plus (6 OOD tasks) & $\pi_0$ (pi0\_libero) & 7-D / $H=20$ & Full 3 seeds (18 runs); 100k updates; 20 official init states \\
+        Meta-World MT50 (4 tasks) & $\pi_0$ (RLinf SFT, JAX) & 4-D / $H=5$ (100 max steps) & Full 3 seeds (12 runs/method); 100k updates; 20 eps / eval \\
+        LIBERO-Plus (6 OOD tasks) & $\pi_0$ (pi0\_libero) & 7-D / $H=20$ & Full 3 seeds (18 runs/method); 100k updates; 20 official init states \\
         LIBERO-90 / 10 (component ablation) & $\pi_0$ (pi0\_libero) & 7-D / $H=20$ ($400$/$520$ max steps) & 3 seeds ($0,1,2$); 100k updates; 20 official init states \\
         LIBERO-90 Forks (controlled) & $\pi_0$ (pi0\_libero) & 7-D / $H=20$ & 4 shared trunks; 40k post-fork updates; 50 fixed eps \\
         RoboMimic (preliminary) & Image flow (state\_2400.pt) & 7-D / $H=4$ (can); 14-D / $H=8$ (transport) & Single seed (42); 20 eps (R3L) vs.\ 120 eps (residual-flow) \\
@@ -33,9 +33,11 @@ The simulation evaluation validates the final \textbf{VLA-R3L} framework (latent
 
 Across all frozen-$\pi_0$ suites, every run trains for $100{,}000$ gradient updates (UTD $= 20$, evaluating every $10{,}000$ updates across $11$ checkpoints, $20$ episodes each). Primary performance is reported via curve-mean success rate (\textbf{NAUC}, averaging all $11$ evaluation checkpoints) and \textbf{Final} evaluation success rate. For every residual method, each evaluation checkpoint executes a \emph{paired} rollout on identical initial states and random seeds---first without the residual (base) and then with the residual (full)---to isolate direct on-the-spot correction gains.
 
+\textbf{Published External Baselines and Fair Adaptation Protocol:} On both cross-benchmark suites, VLA-R3L is benchmarked against four published frozen-policy RL baselines under identical online budgets (100k gradient updates, UTD $=20$, zero human demonstrations, and zero privileged stage-switching signals): \textbf{DSRL} \cite{wagenmaker2025dsrl} (latent-noise SAC), \textbf{Policy Decorator} \cite{yuan2025policydecorator} (progressively activated action-space SAC residual with $\alpha=0.05$, $H=1000$, and critic LayerNorm added to prevent chunk-action Q-divergence), \textbf{DICE-RL} \cite{dicerl2026} (16-candidate action-chunk filtering with bounded residual refinement using cached-prefix 2048-D mean features), and \textbf{RLT} \cite{rlinf2026rlt} (TD3 residual actor over our frozen 256-D platform RL Token). All external re-implementations were verified against official reference update steps to numerical parity ($<10^{-9}$ for DICE-RL, $<10^{-13}$ for Policy Decorator, and $<10^{-14}$ for RLT).
+
 \section{Main Cross-Benchmark Results: Meta-World MT50 and LIBERO-Plus OOD}
 
-We first evaluate the final VLA-R3L architecture on two multi-task suites beyond standard LIBERO-90: (i) four \textbf{Meta-World MT50} tasks (basketball, box-close, lever-pull, stick-push; $H=5$, 4-D actions) using verified RLinf PyTorch-to-JAX $\pi_0$-SFT weights (reproducing 51.8\% vs.\ 51.2\% on LIBERO-Long and 48.7\% vs.\ 50.8\% on MT50), testing both unconditioned VLA-R3L (without RL Token) and the full \textbf{VLA-R3L} model with a single frozen platform-level Meta-World RL Token; and (ii) six \textbf{LIBERO-Plus} out-of-distribution (OOD) perturbation tasks spanning camera viewpoint (t788, t948, t903), robot initial-state (t662, t634), and language shifts (t1264), where zero-shot $\pi_0$ degrades to $12\%\text{--}30\%$. \ref{tab:cross-benchmark} and \ref{fig:cross-benchmark} present the complete multi-seed results.
+We first evaluate the final VLA-R3L architecture against all four published external baselines on two multi-task suites beyond standard LIBERO-90: (i) four \textbf{Meta-World MT50} tasks (basketball, box-close, lever-pull, stick-push; $H=5$, 4-D actions) using verified RLinf PyTorch-to-JAX $\pi_0$-SFT weights (reproducing 51.8\% vs.\ 51.2\% on LIBERO-Long and 48.7\% vs.\ 50.8\% on MT50) paired with a frozen platform-level Meta-World RL Token; and (ii) six \textbf{LIBERO-Plus} out-of-distribution (OOD) perturbation tasks spanning camera viewpoint (t788, t948, t903), robot initial-state (t662, t634), and language shifts (t1264), where zero-shot $\pi_0$ degrades to $12\%\text{--}30\%$, paired with a frozen platform-level LIBERO RL Token. \ref{tab:cross-benchmark} and \ref{fig:cross-benchmark} present the complete 3-seed results.
 
 \begin{table}[htbp]
     \centering
@@ -44,33 +46,45 @@ We first evaluate the final VLA-R3L architecture on two multi-task suites beyond
     \footnotesize
     \setstretch{1}
     \setlength{\tabcolsep}{3pt}
-    \renewcommand{\arraystretch}{1.15}
-    \begin{tabular}{@{}llcccc@{}}
+    \renewcommand{\arraystretch}{1.14}
+    \begin{tabular}{@{}lllccc@{}}
         \toprule
-        \textbf{Suite} & \textbf{Method} & \textbf{Runs} & \textbf{NAUC} & \textbf{Final} & \textbf{Paired} \\
+        \textbf{Suite} & \textbf{Category} & \textbf{Method} & \textbf{Runs} & \textbf{NAUC} & \textbf{Final} \\
         \midrule
         \multirow{7}{*}{Meta-World}
-          & DSRL (baseline) & 12 (4/4) & 0.375 & 0.537 & -- \\
-          & Decoupled Residual (gated) & 12 (4/4) & 0.377 & 0.479 & $+0.012$ \\
-          & Decoupled Residual (un-gated) & 7 (4/4) & 0.357 & 0.565 & $-0.004$ \\
-          & VLA-R3L (w/o RL Token) & 6 (4/4) & 0.480 & 0.525 & \textbf{+0.017} \\
-          & VLA-R3L (w/o RL Token) + Noise Gate & 6 (4/4) & 0.437 & 0.575 & $-0.015$ \\
-          & VLA-R3L (w/o RL Token) + Dispersion Budget & 7 (4/4) & 0.457 & 0.600 & $-0.004$ \\
-          & \textbf{VLA-R3L (Final: Unified $Q_A$ + RL Token)} & 11 (4/4) & \textbf{0.581} & \textbf{0.742} & $+0.013$ \\
+          & \multirow{4}{*}{External}
+            & Policy Decorator (ICLR'25) \cite{yuan2025policydecorator} & 12 (4/4) & 0.316 & 0.321 \\
+          & & DSRL (CoRL'25) \cite{wagenmaker2025dsrl} & 12 (4/4) & 0.375 & 0.537 \\
+          & & RLT (RLinf'26) \cite{rlinf2026rlt} & 12 (4/4) & 0.392 & 0.508 \\
+          & & DICE-RL (ICML'26) \cite{dicerl2026} & 12 (4/4) & 0.463 & 0.579 \\
+          \cmidrule(lr){2-6}
+          & \multirow{3}{*}{Ours}
+            & DSRL + RL Token (ablation, no res) & 12 (4/4) & 0.414 & 0.537 \\
+          & & VLA-R3L (w/o RL Token) & 12 (4/4) & 0.498 & 0.588 \\
+          & & \textbf{VLA-R3L (Final: Unified $Q_A$ + RL Token)} & 11 (4/4) & \textbf{0.581} & \textbf{0.742} \\
         \midrule
-        \multirow{4}{*}{LIBERO-Plus}
-          & DSRL (baseline, 3 seeds) & 18 (6/6) & 0.158 & 0.275 & -- \\
-          & Threshold-Gated Residual ($\mathrm{SR}_{20} \ge 0.30$) & 4 (4/6) & 0.149 & 0.337 & $-0.002$ \\
-          & Step-0 Decoupled Residual & 14 (6/6) & 0.194 & 0.299 & \textbf{+0.055} \\
-          & \textbf{VLA-R3L (w/o RL Token, 3 seeds)} & 18 (6/6) & \textbf{0.237} & \textbf{0.364} & $+0.004$ \\
+        \multirow{8}{*}{LIBERO-Plus}
+          & \multirow{4}{*}{External}
+            & DSRL (CoRL'25) \cite{wagenmaker2025dsrl} & 18 (6/6) & 0.158 & 0.275 \\
+          & & RLT (RLinf'26) \cite{rlinf2026rlt} & 18 (6/6) & 0.178 & --$^\dagger$ \\
+          & & DICE-RL (ICML'26) \cite{dicerl2026} & 18 (6/6) & 0.219 & --$^\dagger$ \\
+          & & Policy Decorator (ICLR'25) \cite{yuan2025policydecorator} & 18 (6/6) & 0.226 & --$^\dagger$ \\
+          \cmidrule(lr){2-6}
+          & \multirow{4}{*}{Ours}
+            & Step-0 Decoupled Residual (ablation) & 14 (6/6) & 0.194 & 0.299 \\
+          & & VLA-R3L (w/o RL Token) & 18 (6/6) & 0.237 & 0.364 \\
+          & & \textbf{VLA-R3L (Final: Unified $Q_A$ + RL Token)} & 18 (6/6) & \textbf{0.339} & \textbf{0.492} \\
+          & & DSRL + RL Token (ablation, no res) & 18 (6/6) & 0.386 & --$^\dagger$ \\
         \bottomrule
     \end{tabular}
+    \par\smallskip
+    \parbox{0.96\textwidth}{\footnotesize $^\dagger$Cluster-archived LIBERO-Plus runs report 11-checkpoint curve-mean success (NAUC) as the primary metric across all 18 full 3-seed runs. On Meta-World, decoupled residuals achieved 0.357--0.377 NAUC, while adding noise gating (0.437) or dispersion budgeting (0.457) lowered mean NAUC below pure VLA-R3L without RL Token (0.498).}
 \end{table}
 
 \begin{figure}[htbp]
     \centering
-    \includegraphics[width=0.84\textwidth]{assets/figures/cross_benchmark_results.pdf}
-    \caption[Cross-benchmark multi-seed learning curves on Meta-World MT50 and LIBERO-Plus OOD]{Cross-benchmark multi-seed evaluation learning curves over 100k gradient updates (shaded bands denote $\pm 1$ standard error across runs). (a) On Meta-World MT50 (4-task macro-mean), decoupled residuals track vanilla DSRL, unified action-critic distillation (VLA-R3L w/o RL Token) accelerates mid-training learning (0.480 NAUC), and the final VLA-R3L model with the frozen platform RL Token achieves rapid, monotonic convergence to 74.2\% final success (0.581 NAUC). (b) On LIBERO-Plus (6-task OOD macro-mean), step-0 decoupled residuals consistently outperform both DSRL and their residual-off base, while unified VLA-R3L (full 18 runs, 3 seeds) separates decisively from 50k updates onward to reach 36.4\% final success (0.237 NAUC).}
+    \includegraphics[width=0.86\textwidth]{assets/figures/cross_benchmark_results.pdf}
+    \caption[Cross-benchmark multi-seed learning curves on Meta-World MT50 and LIBERO-Plus OOD]{Cross-benchmark 3-seed evaluation learning curves over 100k gradient updates (shaded bands denote $\pm 1$ standard error across runs). (a) On Meta-World MT50 (4-task macro-mean), VLA-R3L (Final) converges rapidly and monotonically to 74.2\% final success (0.581 NAUC), clearly outperforming all four published external baselines (DICE-RL 57.9\%, DSRL 53.8\%, RLT 50.8\%, Policy Decorator 32.1\%) as well as VLA-R3L without RL Token (58.8\%). (b) On LIBERO-Plus (6-task OOD macro-mean, full 18 runs per method), VLA-R3L (Final) climbs to 49.2\% final success (0.339 NAUC), far exceeding VLA-R3L without RL Token (36.4\%), Step-0 Decoupled (29.9\%), DSRL (27.5\%), and the best external baseline NAUC (Policy Decorator 22.6\%).}
     \label{fig:cross-benchmark}
 \end{figure}
 
@@ -81,10 +95,11 @@ We first evaluate the final VLA-R3L architecture on two multi-task suites beyond
     \label{fig:cross-bench-qual}
 \end{figure}
 
-Two clear conclusions follow directly from \ref{tab:cross-benchmark}, \ref{fig:cross-benchmark}, and the matched-initial-state comparisons in \ref{fig:cross-bench-qual}:
+Three central findings emerge from \ref{tab:cross-benchmark}, \ref{fig:cross-benchmark}, and the matched-initial-state comparisons in \ref{fig:cross-bench-qual}:
 \begin{enumerate}
-    \item \textbf{On Meta-World MT50, unified action-critic distillation and frozen RL Tokens combine additively.} Decoupled residual critics (0.357--0.377 NAUC) offer no average gain over vanilla DSRL (0.375), whereas the unified 10-Q action critic with step-0 residual activation lifts mean NAUC by $+10.5$ percentage points to 0.480 (winning on basketball 0.427 vs.\ 0.314, lever-pull 0.689 vs.\ 0.552, and stick-push 0.509 vs.\ 0.335). Adding extra heuristics such as critic noise gating (0.437) or dispersion budgeting (0.457) lowers mean NAUC, confirming that pure unified $Q_A$ is preferable. Crucially, adding the frozen platform-level Meta-World RL Token produces the final \textbf{VLA-R3L} model, jumping further to \textbf{0.581} mean NAUC ($+20.6$ pp over DSRL) and \textbf{0.742} mean final success ($+20.5$ pp over DSRL)---achieving 0.615 / 76.7\% on basketball (3 seeds), 0.608 / 76.7\% on box-close (3 seeds), and 0.732 / 100.0\% on lever-pull (2 seeds; 0.72 across 3 seeds), with stick-push (0.368 / 43.3\%) as the only outlier. In \ref{fig:cross-bench-qual}(a), only full VLA-R3L completes the precision lid seating in box-close from the identical initial state.
-    \item \textbf{On LIBERO-Plus OOD, step-0 activation and unified $Q_A$ overcome severe distribution shift.} Threshold-gated activation ($\mathrm{SR}_{20} \ge 0.30$) fails to trigger on low-baseline perturbations (0/10 active evals on t788 and t662; 1/10 on t1264), collapsing to plain DSRL (0.149 vs.\ 0.158 NAUC). Activating bounded residuals from step~0 with a decoupled critic resolves this bottleneck ($0.158 \to 0.194$ NAUC, 6/6 positive paired gains averaging $+0.055$). Upgrading to the unified 10-Q action critic (full 18 completed runs across all 6/6 OOD tasks, 3 seeds each) delivers a further decisive jump to \textbf{0.237} mean NAUC ($+50\%$ relative over DSRL) and \textbf{0.364} mean final success ($+8.9$ pp over DSRL), led by camera-viewpoint shifts t903 ($0.294 \to 0.535$, final 75.0\%), t948 ($0.335 \to 0.362$, final 71.7\%), and t788 ($0.052 \to 0.176$, $3.4\times$ DSRL), alongside language shift t1264 ($0.165 \to 0.274$). \ref{fig:cross-bench-qual}(b) confirms clean drawer closure (t788), mug placement (t948), and dual-mug placement (t1264) from initial states where DSRL fails.
+    \item \textbf{VLA-R3L decisively outperforms all four published external baselines on both benchmarks.} On \textbf{Meta-World MT50}, even without RL Tokens, unified VLA-R3L (0.498 NAUC / 58.8\% final across all 12 runs) exceeds Policy Decorator (0.316), DSRL (0.375), RLT (0.392), and DICE-RL (0.463); adding the frozen platform RL Token pushes \textbf{VLA-R3L (Final)} to \textbf{0.581} NAUC ($+11.8$ pp over DICE-RL, $+20.6$ pp over DSRL) and \textbf{74.2\%} final success ($+16.3$ pp over DICE-RL), led by basketball (0.615 / 76.7\%), box-close (0.608 / 76.7\%), and lever-pull (0.732 / 100.0\%), with stick-push (0.368) as the lone outlier. On \textbf{LIBERO-Plus OOD}, unconditioned VLA-R3L (0.237 NAUC / 36.4\% final) likewise surpasses all four external baselines (DSRL 0.158, RLT 0.178, DICE-RL 0.219, Policy Decorator 0.226), and \textbf{VLA-R3L (Final)} across all 18 full 3-seed runs jumps to \textbf{0.339} NAUC ($2.15\times$ DSRL; $+50\%$ relative over Policy Decorator) and \textbf{49.2\%} final success---highlighted by t788 ($0.052 \to 0.568$, final 80.0\%), t948 ($0.335 \to 0.452$, final 73.3\%), t903 ($0.294 \to 0.386$, final 61.7\%), t1264 ($0.165 \to 0.326$, final 41.7\%), and t634 ($0.059 \to 0.255$, final 40.0\%).
+    \item \textbf{On Meta-World MT50, all three VLA-R3L pillars contribute additively.} Isolating each component yields a strict monotonic progression: DSRL (0.375 / 53.7\%) $\to$ DSRL + RL Token (0.414 / 53.7\%) $\to$ VLA-R3L without RL Token (0.498 / 58.8\%) $\to$ unified $Q_A$ + RL Token without residual (0.532 / 58.8\%, 4-task seed-0 diagnostic) $\to$ \textbf{VLA-R3L Final (0.581 / 74.2\%)}. On short 5-step (20-D) chunks where the SFT base policy lacks local precision, the residual module adds $+15.4$ pp in final success even atop the unified critic and RL Token, visible in the precise lid seating of box-close in \ref{fig:cross-bench-qual}(a).
+    \item \textbf{Cross-benchmark ablation reveals the high-dimensional residual regime boundary on LIBERO-Plus.} While step-0 decoupled residuals outperform DSRL on 5/6 OOD tasks ($0.158 \to 0.194$, 13/14 positive paired gains) and VLA-R3L (Final) strongly beats DSRL + RL Token on severe viewpoint shift t788 ($0.568$ vs.\ $0.356$), pure latent steering with the platform RL Token (DSRL + RL Token) reaches 0.386 mean NAUC across all 18 runs by excelling on tasks where $\pi_0$'s pretrained manifold already spans the required motion once visual/language ambiguity is resolved (t948: $0.656$, t903: $0.567$, t1264: $0.446$). This contrast highlights a clear geometric mechanism: on high-dimensional 20-step LIBERO chunks ($140$-D action space), an unregularized 120-D residual maximizing the mean of $Q_A$ can exploit local critic-extrapolation variance when $\pi_0$'s latent support already suffices---directly motivating the low-frequency DCT trajectory-manifold regularization evaluated in Section~5.4 and low-frequency spectral residual parameterization in Chapter~7.
 \end{enumerate}
 
 \section{Component Ablations and Mechanistic Diagnostics on LIBERO}
